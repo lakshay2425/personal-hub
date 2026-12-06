@@ -1,7 +1,7 @@
 import type { LeadTouchpoint } from "../types";
 
 export type TouchpointQuickUpdate = Partial<
-  Pick<LeadTouchpoint, "status" | "responseStatus">
+  Pick<LeadTouchpoint, "type" | "status" | "responseStatus" | "occurredAt">
 >;
 
 export interface InlineTouchpointAction {
@@ -28,7 +28,13 @@ export function getTouchpointInlineActions(
     touchpoint.type === "Message Draft" &&
     status === "Draft"
   ) {
-    return [{ id: "sent", label: "Sent", update: { status: "Sent" } }];
+    return [
+      {
+        id: "sent",
+        label: "Sent",
+        update: { type: "Message", status: "Sent" },
+      },
+    ];
   }
 
   if (status !== "Sent") return [];
@@ -57,4 +63,13 @@ export function getTouchpointInlineActions(
   }
 
   return [];
+}
+
+export function materializeTouchpointQuickUpdate(
+  action: InlineTouchpointAction,
+  now: () => number = Date.now,
+): TouchpointQuickUpdate {
+  return action.id === "sent"
+    ? { ...action.update, occurredAt: now() }
+    : action.update;
 }

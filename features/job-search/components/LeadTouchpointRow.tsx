@@ -8,6 +8,7 @@ import { DEFAULT_RESPONSE_STATUS } from "../constants";
 import { formatDate } from "../lib/dateUtils";
 import {
   getTouchpointInlineActions,
+  materializeTouchpointQuickUpdate,
   type TouchpointQuickUpdate,
 } from "../lib/touchpointInlineActions";
 import type { LeadTouchpoint, Template } from "../types";
@@ -108,7 +109,12 @@ export function LeadTouchpointRow({
             key={action.id}
             type="button"
             disabled={Boolean(pendingActionId)}
-            onClick={() => void handleQuickAction(action.id, action.update)}
+            onClick={() =>
+              void handleQuickAction(
+                action.id,
+                materializeTouchpointQuickUpdate(action),
+              )
+            }
             className="rounded-full border border-zinc-300 px-3 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
             {pendingActionId === action.id ? "Saving..." : action.label}

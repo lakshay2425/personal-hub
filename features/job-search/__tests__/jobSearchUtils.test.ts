@@ -13,7 +13,11 @@ import {
   getLeadProfileUrl,
   normalizeProfileUrl,
 } from "../lib/leadProfileUtils";
-import { getTouchpointInlineActions } from "../lib/touchpointInlineActions";
+import {
+  getTouchpointInlineActions,
+  materializeTouchpointQuickUpdate,
+} from "../lib/touchpointInlineActions";
+import { isInitialSentMessage } from "../lib/followUpScheduling";
 import {
   isTemplatePlaceholder,
   splitBodyWithPlaceholders,
@@ -389,22 +393,36 @@ describe("touchpoint inline actions", () => {
     ]);
   });
 
-  it("shows Sent for a LinkedIn message draft and changes only its status", () => {
-    assert.deepEqual(
-      getTouchpointInlineActions({
-        id: 1,
-        leadId: 1,
-        channel: "LinkedIn",
-        type: "Message Draft",
-        status: "Draft",
-        responseStatus: "Not responded",
-        templateId: null,
-        context: "Hello",
-        occurredAt: Date.now(),
-        createdAt: Date.now(),
-      }),
-      [{ id: "sent", label: "Sent", update: { status: "Sent" } }],
-    );
+  it("converts a sent LinkedIn message draft into a current sent message", () => {
+    const draft = {
+      id: 1,
+      leadId: 1,
+      channel: "LinkedIn" as const,
+      type: "Message Draft",
+      status: "Draft",
+      responseStatus: "Not responded",
+      templateId: null,
+      context: "Hello",
+      occurredAt: 100,
+      createdAt: 100,
+    };
+    const actions = getTouchpointInlineActions(draft);
+
+    assert.deepEqual(actions, [
+      {
+        id: "sent",
+        label: "Sent",
+        update: { type: "Message", status: "Sent" },
+      },
+    ]);
+
+    const update = materializeTouchpointQuickUpdate(actions[0], () => 500);
+    assert.deepEqual(update, {
+      type: "Message",
+      status: "Sent",
+      occurredAt: 500,
+    });
+    assert.equal(isInitialSentMessage({ ...draft, ...update }), true);
   });
 
   it("shows replied for sent messages and follow-ups that are not yet replied", () => {
