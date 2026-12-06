@@ -14,6 +14,17 @@ export function leadHasAnyTouchpoint(lead: LeadWithTouchpoints): boolean {
   return lead.touchpoints.length > 0;
 }
 
+export function matchesLeadContactFilters(
+  lead: LeadWithTouchpoints,
+  emailRequired: boolean,
+  contactNumberRequired: boolean,
+): boolean {
+  return (
+    (!emailRequired || Boolean(lead.email.trim())) &&
+    (!contactNumberRequired || Boolean(lead.contactNumber?.trim()))
+  );
+}
+
 export function filterTouchpointsByWeek(
   touchpoints: LeadTouchpoint[],
   weekStart: string | null,

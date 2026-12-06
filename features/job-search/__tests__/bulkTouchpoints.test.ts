@@ -184,7 +184,7 @@ describe("bulk touchpoint action eligibility", () => {
       getBulkTouchpointEligibility(action("connection-request-sent"), [
         makeLead(1),
       ]),
-      { touchpointIds: [] },
+      { touchpointIds: [], createLeadIds: [] },
     );
   });
 
@@ -216,6 +216,7 @@ describe("bulk touchpoint action eligibility", () => {
 
     assert.deepEqual(getBulkTouchpointEligibility(reply, leads), {
       touchpointIds: [12, 20],
+      createLeadIds: [],
     });
   });
 
@@ -245,6 +246,7 @@ describe("bulk touchpoint action eligibility", () => {
 
     assert.deepEqual(getBulkTouchpointEligibility(acceptance, [lead]), {
       touchpointIds: [2],
+      createLeadIds: [],
     });
   });
 
@@ -259,6 +261,7 @@ describe("bulk touchpoint action eligibility", () => {
 
     assert.deepEqual(getBulkTouchpointEligibility(reply, [lead]), {
       touchpointIds: [7],
+      createLeadIds: [],
     });
   });
 
@@ -273,6 +276,7 @@ describe("bulk touchpoint action eligibility", () => {
 
     assert.deepEqual(getBulkTouchpointEligibility(reply, [lead]), {
       touchpointIds: [8],
+      createLeadIds: [],
     });
   });
 
@@ -286,6 +290,7 @@ describe("bulk touchpoint action eligibility", () => {
     );
 
     assert.deepEqual(eligibility.touchpointIds, []);
+    assert.deepEqual(eligibility.createLeadIds, []);
     assert.match(eligibility.error ?? "", /Every selected lead/);
   });
 
@@ -301,6 +306,7 @@ describe("bulk touchpoint action eligibility", () => {
     );
 
     assert.deepEqual(eligibility.touchpointIds, []);
+    assert.deepEqual(eligibility.createLeadIds, []);
     assert.match(eligibility.error ?? "", /one clear latest/);
   });
 
@@ -315,6 +321,7 @@ describe("bulk touchpoint action eligibility", () => {
     );
 
     assert.deepEqual(eligibility.touchpointIds, []);
+    assert.deepEqual(eligibility.createLeadIds, []);
     assert.match(eligibility.error ?? "", /one clear latest/);
   });
 });
@@ -411,6 +418,54 @@ describe("bulk touchpoint action execution", () => {
       { updateLeadStatus: false },
     ]);
     assert.equal(writers.appendCalls.length, 0);
+  });
+
+  it("creates an accepted connection request when none exists", async () => {
+    const writers = makeWriters();
+    await applyBulkTouchpointAction(
+      action("connection-accepted"),
+      [makeLead(1, "LinkedIn")],
+      writers,
+      () => 123456,
+    );
+
+    assert.deepEqual(writers.appendCalls, [
+      [
+        [1],
+        {
+          channel: "LinkedIn",
+          type: "Connection Request",
+          status: "Sent",
+          responseStatus: "Accepted",
+          templateId: null,
+          context: "",
+          occurredAt: 123456,
+        },
+        { updateLeadStatus: false },
+      ],
+    ]);
+    assert.equal(writers.editCalls.length, 0);
+  });
+
+  it("updates pending requests and creates missing accepted requests together", async () => {
+    const writers = makeWriters();
+    await applyBulkTouchpointAction(
+      action("connection-accepted"),
+      [
+        makeLead(1, "LinkedIn", [
+          makeTouchpoint(5, 1, {
+            type: "Connection Request",
+            responseStatus: "Not accepted",
+          }),
+        ]),
+        makeLead(2, "LinkedIn"),
+      ],
+      writers,
+      () => 123456,
+    );
+
+    assert.deepEqual(writers.editCalls[0][0], [5]);
+    assert.deepEqual(writers.appendCalls[0][0], [2]);
   });
 
   it("does not call writers when an update action is ineligible", async () => {

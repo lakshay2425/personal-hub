@@ -22,6 +22,7 @@ import {
   filterTouchpointsByWeek,
   groupLeadsByCompany,
   leadHasAnyTouchpoint,
+  matchesLeadContactFilters,
 } from "../lib/leadListUtils";
 import {
   DEFAULT_SNOOZE_PRESETS,
@@ -218,6 +219,20 @@ describe("lead list helpers", () => {
     assert.equal(filterTouchpointsByWeek(item.touchpoints, null).length, 2);
     assert.equal(filterTouchpointsByWeek(item.touchpoints, "2026-06-01").length, 1);
     assert.equal(leadHasAnyTouchpoint(lead(2, 1)), false);
+  });
+
+  it("composes email and contact-number presence filters", () => {
+    const both = lead(1, 1);
+    both.email = "lead@example.com";
+    both.contactNumber = "1234567890";
+    const emailOnly = lead(2, 1);
+    emailOnly.email = "lead@example.com";
+
+    assert.equal(matchesLeadContactFilters(emailOnly, false, false), true);
+    assert.equal(matchesLeadContactFilters(emailOnly, true, false), true);
+    assert.equal(matchesLeadContactFilters(emailOnly, false, true), false);
+    assert.equal(matchesLeadContactFilters(emailOnly, true, true), false);
+    assert.equal(matchesLeadContactFilters(both, true, true), true);
   });
 });
 

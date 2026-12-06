@@ -381,6 +381,18 @@ function QuickTouchpointActions({
                 : candidate.responseStatus === "Not responded"),
           );
           if (eligible.length === 0) {
+            const hasConnectionRequest = touchpoints.some(
+              (candidate) =>
+                candidate.channel === channel &&
+                action.eligibleTypes?.includes(candidate.type),
+            );
+            if (action.updateType === "acceptance" && !hasConnectionRequest) {
+              await onQuickAction({
+                kind: "create",
+                input: createQuickTouchpointInput(channel, action),
+              });
+              return;
+            }
             setError(
               action.updateType === "acceptance"
                 ? "No unanswered connection request is available to update."

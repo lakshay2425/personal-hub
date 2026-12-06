@@ -6,6 +6,7 @@ import type {
 
 export interface BulkTouchpointEligibility {
   touchpointIds: number[];
+  createLeadIds: number[];
   error?: string;
 }
 
@@ -56,18 +57,20 @@ export function getBulkTouchpointEligibility(
   action: QuickTouchpointAction,
   leads: LeadWithTouchpoints[],
 ): BulkTouchpointEligibility {
-  if (!action.updateType) return { touchpointIds: [] };
+  if (!action.updateType) return { touchpointIds: [], createLeadIds: [] };
   if (leads.length === 0) {
-    return { touchpointIds: [], error: "Select at least one lead." };
+    return { touchpointIds: [], createLeadIds: [], error: "Select at least one lead." };
   }
   if (!getCommonLeadChannel(leads)) {
     return {
       touchpointIds: [],
+      createLeadIds: [],
       error: "Selected leads must use the same channel.",
     };
   }
 
   const touchpointIds: number[] = [];
+  const createLeadIds: number[] = [];
   for (const lead of leads) {
     const eligible = lead.touchpoints.filter(
       (touchpoint) =>
@@ -81,8 +84,18 @@ export function getBulkTouchpointEligibility(
           : touchpoint.responseStatus === "Not responded"),
     );
     if (eligible.length === 0) {
+      const hasMatchingTouchpoint = lead.touchpoints.some(
+        (touchpoint) =>
+          touchpoint.channel === lead.channel &&
+          action.eligibleTypes?.includes(touchpoint.type),
+      );
+      if (action.updateType === "acceptance" && !hasMatchingTouchpoint) {
+        createLeadIds.push(lead.id);
+        continue;
+      }
       return {
         touchpointIds: [],
+        createLeadIds: [],
         error:
           action.updateType === "acceptance"
             ? "Every selected lead needs an unanswered connection request."
@@ -99,6 +112,7 @@ export function getBulkTouchpointEligibility(
     if (latest.length !== 1 || latest[0].id === undefined) {
       return {
         touchpointIds: [],
+        createLeadIds: [],
         error:
           "Each selected lead must have one clear latest touchpoint to update.",
       };
@@ -106,7 +120,7 @@ export function getBulkTouchpointEligibility(
     touchpointIds.push(latest[0].id);
   }
 
-  return { touchpointIds };
+  return { touchpointIds, createLeadIds };
 }
 
 export async function applyBulkTouchpointAction(
@@ -127,11 +141,28 @@ export async function applyBulkTouchpointAction(
   if (action.updateType) {
     const eligibility = getBulkTouchpointEligibility(action, leads);
     if (eligibility.error) throw new Error(eligibility.error);
-    await writers.editTouchpoints(
-      eligibility.touchpointIds,
-      { responseStatus: action.responseStatus },
-      { updateLeadStatus: false },
-    );
+    if (eligibility.touchpointIds.length > 0) {
+      await writers.editTouchpoints(
+        eligibility.touchpointIds,
+        { responseStatus: action.responseStatus },
+        { updateLeadStatus: false },
+      );
+    }
+    if (eligibility.createLeadIds.length > 0) {
+      await writers.appendTouchpoints(
+        eligibility.createLeadIds,
+        {
+          channel,
+          type: action.type,
+          status: action.status,
+          responseStatus: action.responseStatus,
+          templateId: null,
+          context: "",
+          occurredAt: now(),
+        },
+        { updateLeadStatus: false },
+      );
+    }
     return;
   }
 
