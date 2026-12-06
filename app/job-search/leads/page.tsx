@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useMemo, useState, useEffect, useRef } from "react";
+import { Suspense, useMemo, useState, useEffect, useRef, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, MoreVertical } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -148,6 +148,53 @@ function TypeMultiSelect({
           {value.length > 0 ? (
             <button type="button" onClick={() => onChange([])} className="mt-1 w-full rounded-md px-2 py-2 text-left text-xs font-medium text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">Clear type filter</button>
           ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function LeadFiltersMenu({
+  hasActiveFilters,
+  children,
+}: {
+  hasActiveFilters: boolean;
+  children: ReactNode;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) setIsOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+  }, [isOpen]);
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setIsOpen((open) => !open)}
+        aria-label="Lead filters"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
+        className={`relative flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
+          hasActiveFilters
+            ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-900"
+            : "border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+        }`}
+      >
+        <MoreVertical className="h-5 w-5" aria-hidden="true" />
+        {hasActiveFilters ? (
+          <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />
+        ) : null}
+      </button>
+      {isOpen ? (
+        <div className="absolute right-0 z-40 mt-2 max-h-[75vh] w-[min(36rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-zinc-200 bg-white p-4 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+          {children}
         </div>
       ) : null}
     </div>
@@ -382,6 +429,26 @@ function LeadsPageContent() {
   );
   const selectedChannel: LeadChannel | null =
     getCommonLeadChannel(selectedLeads);
+  const hasActiveFilters = Boolean(
+    viewMode !== "allLeads" ||
+      weekFilter ||
+      emailRequired ||
+      contactNumberRequired ||
+      alumniOnly ||
+      !excludeSnoozedLeads ||
+      snoozedLeadsOnly ||
+      groupByCompany ||
+      touchpointChannelFilter ||
+      touchpointTypeFilter.length > 0 ||
+      touchpointStatusFilter ||
+      touchpointResponseFilter,
+  );
+  const leadPresenceFilters = [
+    { label: "Has email ID", checked: emailRequired, onChange: setEmailRequired },
+    { label: "Has contact number", checked: contactNumberRequired, onChange: setContactNumberRequired },
+    { label: "Alumni only", checked: alumniOnly, onChange: setAlumniOnly },
+    { label: "Group by company", checked: groupByCompany, onChange: setGroupByCompany },
+  ];
   const selectedActions = useMemo(
     () => {
       if (!selectedChannel) return [];
@@ -940,35 +1007,8 @@ function LeadsPageContent() {
         }
       />
 
-      <div className="mb-4 flex flex-wrap gap-2">
-        {VIEW_OPTIONS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => setViewMode(option.value)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-              viewMode === option.value
-                ? "bg-zinc-900 text-white dark:bg-zinc-50 dark:text-zinc-900"
-                : "border border-zinc-300 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
-      <WeekFilter
-        label={viewMode === "allLeads" ? "Added week" : "Touchpoint week"}
-        weekStart={weekFilter}
-        onWeekChange={setWeekFilter}
-        count={filtered.length}
-        allOptionLabel={
-          viewMode === "byTouchpoint" ? "Any touchpoint" : "All weeks"
-        }
-      />
-
-      <div className="mb-6 space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_minmax(200px,1fr)_auto_auto_auto_auto_auto_auto]">
+      <div className="mb-6 flex items-start gap-3">
+        <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
           <input
             type="search"
             value={search}
@@ -977,102 +1017,79 @@ function LeadsPageContent() {
             className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50"
           />
           <CompanyFilterCombobox value={companyFilter} onChange={setCompanyFilter} companies={companies} />
-          <label className="flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-            <input
-              type="checkbox"
-              checked={emailRequired}
-              onChange={(event) => setEmailRequired(event.target.checked)}
-              className="rounded border-zinc-300 dark:border-zinc-600"
-            />
-            Has email ID
-          </label>
-          <label className="flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-            <input
-              type="checkbox"
-              checked={contactNumberRequired}
-              onChange={(event) => setContactNumberRequired(event.target.checked)}
-              className="rounded border-zinc-300 dark:border-zinc-600"
-            />
-            Has contact number
-          </label>
-          <label className="flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-            <input
-              type="checkbox"
-              checked={alumniOnly}
-              onChange={(event) => setAlumniOnly(event.target.checked)}
-              className="rounded border-zinc-300 dark:border-zinc-600"
-            />
-            Alumni only
-          </label>
-          <label className="flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-            <input
-              type="checkbox"
-              checked={excludeSnoozedLeads}
-              onChange={(event) => {
-                setExcludeSnoozedLeads(event.target.checked);
-                if (event.target.checked) setSnoozedLeadsOnly(false);
-              }}
-              className="rounded border-zinc-300 dark:border-zinc-600"
-            />
-            Exclude snoozed leads
-          </label>
-          <label className="flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-            <input
-              type="checkbox"
-              checked={snoozedLeadsOnly}
-              onChange={(event) => {
-                setSnoozedLeadsOnly(event.target.checked);
-                setExcludeSnoozedLeads(!event.target.checked);
-              }}
-              className="rounded border-zinc-300 dark:border-zinc-600"
-            />
-            Snoozed leads only
-          </label>
-          <label className="flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-            <input type="checkbox" checked={groupByCompany} onChange={(event) => setGroupByCompany(event.target.checked)} className="rounded border-zinc-300 dark:border-zinc-600" />
-            Group by company
-          </label>
         </div>
-
-        {viewMode === "byTouchpoint" ? (
-          <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-900/50">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Touchpoint filters</p>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <select
-                value={touchpointChannelFilter}
-                onChange={(event) => {
-                  const nextChannel = event.target.value;
-                  setTouchpointChannelFilter(nextChannel);
-                  if (nextChannel === "Email" && ACCEPTANCE_RESPONSE_STATUSES.includes(touchpointResponseFilter)) setTouchpointResponseFilter("");
-                }}
-                aria-label="Touchpoint channel"
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50"
-              >
-                <option value="">All touchpoint channels</option>
-                {LEAD_CHANNELS.map((channel) => <option key={channel} value={channel}>{channel}</option>)}
-              </select>
-              <TypeMultiSelect value={touchpointTypeFilter} options={touchpointTypeOptions} onChange={setTouchpointTypeFilter} />
-              <select
-                value={touchpointStatusFilter}
-                onChange={(event) => setTouchpointStatusFilter(event.target.value)}
-                aria-label="Touchpoint status"
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50"
-              >
-                <option value="">All touchpoint statuses</option>
-                {listSettings.touchpointStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
-              </select>
-              <select
-                value={touchpointResponseFilter}
-                onChange={(event) => setTouchpointResponseFilter(event.target.value)}
-                aria-label="Touchpoint response"
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50"
-              >
-                <option value="">All responses</option>
-                {touchpointResponseOptions.map((response) => <option key={response} value={response}>{response}</option>)}
-              </select>
+        <LeadFiltersMenu hasActiveFilters={hasActiveFilters}>
+          <div className="space-y-4">
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">View</p>
+              <div className="flex flex-wrap gap-2">
+                {VIEW_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setViewMode(option.value)}
+                    className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                      viewMode === option.value
+                        ? "bg-zinc-900 text-white dark:bg-zinc-50 dark:text-zinc-900"
+                        : "border border-zinc-300 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            <WeekFilter
+              label={viewMode === "allLeads" ? "Added week" : "Touchpoint week"}
+              weekStart={weekFilter}
+              onWeekChange={setWeekFilter}
+              count={filtered.length}
+              allOptionLabel={viewMode === "byTouchpoint" ? "Any touchpoint" : "All weeks"}
+            />
+
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Lead filters</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {leadPresenceFilters.map((filter) => (
+                  <label key={filter.label} className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
+                    <input type="checkbox" checked={filter.checked} onChange={(event) => filter.onChange(event.target.checked)} className="rounded border-zinc-300 dark:border-zinc-600" />
+                    {filter.label}
+                  </label>
+                ))}
+                <label className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
+                  <input type="checkbox" checked={excludeSnoozedLeads} onChange={(event) => { setExcludeSnoozedLeads(event.target.checked); if (event.target.checked) setSnoozedLeadsOnly(false); }} className="rounded border-zinc-300 dark:border-zinc-600" />
+                  Exclude snoozed leads
+                </label>
+                <label className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
+                  <input type="checkbox" checked={snoozedLeadsOnly} onChange={(event) => { setSnoozedLeadsOnly(event.target.checked); setExcludeSnoozedLeads(!event.target.checked); }} className="rounded border-zinc-300 dark:border-zinc-600" />
+                  Snoozed leads only
+                </label>
+              </div>
+            </div>
+
+            {viewMode === "byTouchpoint" ? (
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Touchpoint filters</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <select value={touchpointChannelFilter} onChange={(event) => { const nextChannel = event.target.value; setTouchpointChannelFilter(nextChannel); if (nextChannel === "Email" && ACCEPTANCE_RESPONSE_STATUSES.includes(touchpointResponseFilter)) setTouchpointResponseFilter(""); }} aria-label="Touchpoint channel" className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50">
+                    <option value="">All touchpoint channels</option>
+                    {LEAD_CHANNELS.map((channel) => <option key={channel} value={channel}>{channel}</option>)}
+                  </select>
+                  <TypeMultiSelect value={touchpointTypeFilter} options={touchpointTypeOptions} onChange={setTouchpointTypeFilter} />
+                  <select value={touchpointStatusFilter} onChange={(event) => setTouchpointStatusFilter(event.target.value)} aria-label="Touchpoint status" className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50">
+                    <option value="">All touchpoint statuses</option>
+                    {listSettings.touchpointStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                  </select>
+                  <select value={touchpointResponseFilter} onChange={(event) => setTouchpointResponseFilter(event.target.value)} aria-label="Touchpoint response" className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50">
+                    <option value="">All responses</option>
+                    {touchpointResponseOptions.map((response) => <option key={response} value={response}>{response}</option>)}
+                  </select>
+                </div>
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        </LeadFiltersMenu>
       </div>
 
       {isSelectionMode ? (
