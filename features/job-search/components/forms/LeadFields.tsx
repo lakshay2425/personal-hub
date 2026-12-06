@@ -70,6 +70,7 @@ export function LeadFields({
             update("role", existing ?? next);
           }}
           options={roleOptions}
+          recentSelectionKey="job-search-recent-roles"
           placeholder="Select role..."
           createLabel="Add new role..."
           newValuePlaceholder="Enter role title"

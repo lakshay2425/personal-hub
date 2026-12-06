@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 
+import { useRecentSelections } from "../../hooks/useRecentSelections";
+import { sortByRecentSelection } from "../../lib/recentSelections";
 import { MicButton } from "./MicButton";
 import { VoiceInputNote } from "./VoiceInputNote";
 
@@ -15,6 +17,7 @@ interface CreatableSelectInputProps {
   newValuePlaceholder?: string;
   voice?: boolean;
   required?: boolean;
+  recentSelectionKey?: string;
 }
 
 export function CreatableSelectInput({
@@ -26,15 +29,17 @@ export function CreatableSelectInput({
   newValuePlaceholder = "Enter a new value",
   voice = true,
   required = false,
+  recentSelectionKey,
 }: CreatableSelectInputProps) {
   const [isCreating, setIsCreating] = useState(false);
+  const { recent, remember } = useRecentSelections(recentSelectionKey);
 
   const selectOptions = useMemo(() => {
     const merged = new Set(
       [...options, ...(value.trim() ? [value.trim()] : [])].filter(Boolean),
     );
-    return Array.from(merged).sort((a, b) => a.localeCompare(b));
-  }, [options, value]);
+    return sortByRecentSelection(Array.from(merged), recent);
+  }, [options, value, recent]);
 
   if (isCreating) {
     return (
@@ -78,6 +83,7 @@ export function CreatableSelectInput({
           return;
         }
         onChange(event.target.value);
+        remember(event.target.value);
       }}
       className={inputClass}
     >

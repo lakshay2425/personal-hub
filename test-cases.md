@@ -56,8 +56,19 @@ script uses a recursive glob, so the feature remains runnable independently.
 ### Job Search — `features/job-search/__tests__/`
 
 Current suites: `bulkTouchpoints.test.ts`, `dashboardStats.test.ts`,
-`followUpScheduling.test.ts`, `jobSearchUtils.test.ts`, and
-`outreachQueue.test.ts`.
+`followUpScheduling.test.ts`, `jobSearchUtils.test.ts`,
+`outreachQueue.test.ts`, and `recentSelections.test.ts`.
+
+#### Recent role selections
+
+- Orders selected roles most-recent-first, so the first match for each initial
+  is the most recently selected matching role; unused roles stay alphabetical.
+- Re-selecting a role promotes it without duplicates; clearing is not recorded.
+- Restores browser-persisted history without adding removed roles to the options
+  and rejects malformed stored history.
+- Manual: select Software Engineer, reopen the lead form, and type S in the role
+  dropdown. Confirm Software Engineer is the first S option. Repeat with another
+  initial and after refreshing. Other dropdowns should remain alphabetical.
 
 #### Bulk touchpoints
 
