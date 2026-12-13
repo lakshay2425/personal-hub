@@ -1,8 +1,13 @@
+import type { Metadata } from "next";
+
 import { createSectionMetadata } from "@/lib/og/metadata";
 
 import { JobSearchShell } from "@/features/job-search/components/JobSearchShell";
 
-export const metadata = createSectionMetadata("jobSearch", "/job-search");
+export const metadata: Metadata = {
+  ...createSectionMetadata("jobSearch", "/job-search"),
+  manifest: "/job-search.webmanifest",
+};
 
 export default function JobSearchLayout({
   children,

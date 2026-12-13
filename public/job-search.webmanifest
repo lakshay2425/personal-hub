@@ -1,0 +1,32 @@
+{
+  "id": "/job-search-app",
+  "name": "Personal Hub - Job Search",
+  "short_name": "Job Search",
+  "description": "Open Personal Hub directly to Job Search.",
+  "start_url": "/job-search",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#fafafa",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/icons/job-search-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/job-search-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/job-search-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

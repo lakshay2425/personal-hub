@@ -5,6 +5,7 @@ import { LeadListSettingsSection } from "@/features/job-search/components/LeadLi
 import { SnoozePresetsSettingsSection } from "@/features/job-search/components/SnoozePresetsSettingsSection";
 import { WeeklyTargetsSettingsSection } from "@/features/job-search/components/WeeklyTargetsSettingsSection";
 import { FollowUpSettingsSection } from "@/features/job-search/components/FollowUpSettingsSection";
+import { JobSearchInstallCard } from "@/features/job-search/components/JobSearchInstallCard";
 import { useJobSearchPreferences } from "@/features/job-search/hooks/useJobSearchPreferences";
 import { exportJobSearchData } from "@/features/job-search/repositories/exportRepository";
 import {
@@ -22,6 +23,8 @@ export default function JobSearchSettingsPage() {
         title="Settings"
         description="Configure your job search tracker"
       />
+
+      <JobSearchInstallCard />
 
       <div className="max-w-xl rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-start justify-between gap-4 p-4 sm:p-6">
