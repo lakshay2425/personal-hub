@@ -74,7 +74,7 @@ export function LeadDetailModal({
   const activeTab =
     lead && tabSelection.leadId === lead.id
       ? tabSelection.tab
-      : "About";
+      : "about";
   const selectTab = (tab: LeadDetailTab) => {
     setTabSelection({ leadId: lead?.id ?? null, tab });
   };
@@ -149,7 +149,7 @@ export function LeadDetailModal({
           tabIndex={0}
           className="min-h-48 outline-none"
         >
-          {activeTab === "About" ? (
+          {activeTab === "about" ? (
             <div className="space-y-5">
               <div>
                 {lead.isAlumni === true ? (
