@@ -41,7 +41,7 @@ infer activity from social networks.
   channel, status, notes, alumni marker, and follow-up settings. Lead lists
   support search, company and alumni filters, bulk entry, and views by lead or
   touchpoint.
-- **Lead details** keep related information together in Information,
+- **Lead details** keep related information together in About,
   Touchpoints, Talking points, and Actions tabs. Talking points are manually
   maintained conversation topics to review before outreach; they are not
   generated messages or interaction history.

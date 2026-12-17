@@ -10,14 +10,14 @@ Keep manually maintained conversation topics with the lead so they can be
 reviewed before outreach without researching the lead's profile again. Talking
 points are preparation notes, separate from:
 
-- **Information:** the lead's profile and contact details.
+- **About:** the lead's profile and contact details.
 - **Touchpoints:** messages and other interactions that happened.
 - **Actions:** work or promises tracked for the lead.
 
 ## Lead detail view
 
-The lead detail view separates these areas into tabs: **Information**,
-**Touchpoints**, **Talking points**, and **Actions**. The Information tab is
+The lead detail view separates these areas into tabs: **About**, **Touchpoints**,
+**Talking points**, and **Actions**. The About tab is
 the default. The tab strip supports keyboard navigation and remains horizontally
 scrollable on narrow screens.
 
