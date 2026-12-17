@@ -65,7 +65,9 @@ export function JobSearchInstallCard() {
         </h2>
         <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
           Add one optional icon that opens directly to Job Search. Your Personal
-          Hub icon will continue to open the whole app.
+          Hub icon will continue to open the whole app. On supported Android
+          browsers, the installed app can also receive links from the share
+          sheet.
         </p>
         {isInstalled ? (
           <p className="mt-3 text-sm font-medium text-emerald-700 dark:text-emerald-400">

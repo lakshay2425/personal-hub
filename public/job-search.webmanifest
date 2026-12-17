@@ -6,6 +6,16 @@
   "start_url": "/job-search",
   "scope": "/",
   "display": "standalone",
+  "share_target": {
+    "action": "/job-search/share",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
   "background_color": "#fafafa",
   "theme_color": "#fafafa",
   "categories": ["productivity", "utilities"],
