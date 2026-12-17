@@ -211,7 +211,10 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
   const arrays = assertCoreBackupShape(data);
   const record = data as Record<string, unknown>;
   const backupVersion = record.version as number;
-  const companies = arrays.companies as Company[];
+  const companies = (arrays.companies as Company[]).map((company) => ({
+    ...company,
+    linkedin: typeof company.linkedin === "string" ? company.linkedin : "",
+  }));
   const companyIds = assertUniqueRecordIds(companies);
   const applications = arrays.applications as Application[];
   if (applications.some((application) => !companyIds.has(application.companyId))) {

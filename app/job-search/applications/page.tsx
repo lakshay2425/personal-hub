@@ -85,6 +85,7 @@ function ApplicationsPageContent() {
       companyName: companyName.trim(),
       sector: "",
       website: "",
+      linkedin: "",
       notes: "",
     });
     toast.success("Company created. You can fill in details later.");

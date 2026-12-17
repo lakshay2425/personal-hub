@@ -39,6 +39,8 @@ export function CompanyInfoModal({
 
   const website = company.website.trim();
   const websiteUrl = website ? normalizeProfileUrl(website) : "";
+  const linkedin = company.linkedin.trim();
+  const linkedinUrl = linkedin ? normalizeProfileUrl(linkedin) : "";
 
   return (
     <Modal
@@ -47,10 +49,25 @@ export function CompanyInfoModal({
       title={company.companyName}
       size="md"
     >
-      {company.sector.trim() || websiteUrl || company.notes.trim() ? (
+      {company.sector.trim() || websiteUrl || linkedinUrl || company.notes.trim() ? (
         <dl className="space-y-4">
           {company.sector.trim() ? (
             <InfoRow label="Sector" value={company.sector.trim()} />
+          ) : null}
+          {linkedinUrl ? (
+            <InfoRow
+              label="LinkedIn page"
+              value={
+                <a
+                  href={linkedinUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="break-all text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  {linkedin}
+                </a>
+              }
+            />
           ) : null}
           {websiteUrl ? (
             <InfoRow

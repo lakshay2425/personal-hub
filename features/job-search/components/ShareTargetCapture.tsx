@@ -18,6 +18,7 @@ interface CompanyDraft {
   companyName: string;
   sector: string;
   website: string;
+  linkedin: string;
   notes: string;
 }
 
@@ -72,7 +73,8 @@ export function ShareTargetCapture() {
     companyName: initialCapture.companyName,
     sector: "",
     website: initialCapture.companyWebsite,
-    notes: initialCapture.companyNotes,
+    linkedin: initialCapture.companyLinkedin,
+    notes: "",
   });
   const [lead, setLead] = useState<LeadDraft>({
     companyId: "",
@@ -95,7 +97,8 @@ export function ShareTargetCapture() {
         companyName: prefill.companyName,
         sector: "",
         website: prefill.companyWebsite,
-        notes: prefill.companyNotes,
+        linkedin: prefill.companyLinkedin,
+        notes: "",
       });
       setLead({
         companyId: "",
@@ -132,6 +135,7 @@ export function ShareTargetCapture() {
       companyName: normalizedName,
       sector: "",
       website: "",
+      linkedin: "",
       notes: "",
     });
   };
@@ -321,6 +325,16 @@ export function ShareTargetCapture() {
                       setCompany((current) => ({ ...current, website }))
                     }
                     placeholder="https://example.com"
+                    type="url"
+                  />
+                </FormField>
+                <FormField label="LinkedIn page">
+                  <TextInput
+                    value={company.linkedin}
+                    onChange={(linkedin) =>
+                      setCompany((current) => ({ ...current, linkedin }))
+                    }
+                    placeholder="https://linkedin.com/company/..."
                     type="url"
                   />
                 </FormField>

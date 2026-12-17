@@ -37,7 +37,7 @@ Users can add, edit, and delete entries. Text is trimmed and empty entries are
 rejected. Newer entries appear first. Removing a lead or its company removes
 its talking points in the same deletion transaction.
 
-The database schema is version 17. Job Search backup format version 10 includes
+The database schema is version 18. Job Search backup format version 10 includes
 talking points; older backups remain valid and are treated as having none.
 Import previews resolve the lead relationship and show text changes as
 conflicts rather than overwriting local content without confirmation.

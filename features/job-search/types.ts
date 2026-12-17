@@ -42,6 +42,7 @@ export interface Company {
   companyName: string;
   sector: string;
   website: string;
+  linkedin: string;
   notes: string;
   createdAt: number;
   updatedAt: number;

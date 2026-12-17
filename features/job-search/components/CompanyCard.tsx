@@ -26,8 +26,10 @@ export function CompanyCard({
 }: CompanyCardProps) {
   const sector = company.sector.trim();
   const website = company.website.trim();
+  const linkedin = company.linkedin.trim();
   const notes = company.notes.trim();
   const websiteUrl = website ? normalizeProfileUrl(website) : "";
+  const linkedinUrl = linkedin ? normalizeProfileUrl(linkedin) : "";
   const [notesOpen, setNotesOpen] = useState(false);
 
   const copyWebsiteLink = async () => {
@@ -49,7 +51,12 @@ export function CompanyCard({
         >
           {company.companyName}
         </Link>
-        <div className="flex shrink-0 items-center">
+        <div className="flex min-w-0 shrink-0 items-center gap-1">
+          {sector ? (
+            <span className="max-w-32 truncate rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+              {sector}
+            </span>
+          ) : null}
           {notes ? (
             <button
               type="button"
@@ -68,10 +75,6 @@ export function CompanyCard({
         </div>
       </div>
 
-      {sector ? (
-        <p className="mt-3 text-sm text-zinc-700 dark:text-zinc-300">{sector}</p>
-      ) : null}
-
       <div className="mt-3 flex items-end justify-between gap-3">
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-500 dark:text-zinc-400">
           <span>
@@ -85,17 +88,30 @@ export function CompanyCard({
             </span>
           ) : null}
         </div>
-        {websiteUrl ? (
-          <a
-            href={websiteUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
-          >
-            Visit website
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        ) : null}
+        <div className="flex flex-wrap justify-end gap-2">
+          {websiteUrl ? (
+            <a
+              href={websiteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Visit website
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          ) : null}
+          {linkedinUrl ? (
+            <a
+              href={linkedinUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Visit LinkedIn
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          ) : null}
+        </div>
       </div>
 
       <Modal

@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { parseSharedContent } from "../lib/shareCapture";
 
 describe("Job Search share capture parsing", () => {
-  it("prefills a LinkedIn company name and keeps its page link in notes", () => {
+  it("prefills a LinkedIn company name and its dedicated LinkedIn field", () => {
     const result = parseSharedContent({
       title: "Acme Labs | LinkedIn",
       text: "",
@@ -14,8 +14,8 @@ describe("Job Search share capture parsing", () => {
     assert.equal(result.companyName, "Acme Labs");
     assert.equal(result.companyWebsite, "");
     assert.equal(
-      result.companyNotes,
-      "LinkedIn company page: https://www.linkedin.com/company/acme-labs-123/",
+      result.companyLinkedin,
+      "https://www.linkedin.com/company/acme-labs-123/",
     );
   });
 
@@ -28,7 +28,7 @@ describe("Job Search share capture parsing", () => {
 
     assert.equal(result.companyName, "Acme");
     assert.equal(result.companyWebsite, "https://www.acme.example/careers");
-    assert.equal(result.companyNotes, "");
+    assert.equal(result.companyLinkedin, "");
   });
 
   it("extracts a LinkedIn lead name from the profile slug", () => {

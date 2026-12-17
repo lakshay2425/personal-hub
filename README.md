@@ -33,7 +33,9 @@ infer activity from social networks.
 
 - **Companies** are the organization records that leads and applications
   belong to. Keep a company name, sector, website, and notes, then review its
-  associated leads and applications from the company detail page.
+  LinkedIn company page and associated leads and applications from the company
+  detail page. Company cards show the sector as a pill and provide direct
+  website and LinkedIn links when present.
 - **Leads** represent people you may contact. Every lead belongs to a company
   and can include a role, email, phone number, LinkedIn and X profile URLs,
   channel, status, notes, alumni marker, and follow-up settings. Lead lists
@@ -51,8 +53,9 @@ infer activity from social networks.
   choose **Add a company** or **Add a lead**. It uses shared title, text, and
   URL to suggest editable values; it never saves without confirmation.
   Company capture puts ordinary website URLs in the website field and
-  LinkedIn URLs in notes. Lead capture suggests a name and LinkedIn or X
-  profile URL, then requires the user to select or add the associated company.
+  LinkedIn company URLs in the dedicated LinkedIn field. Lead capture suggests
+  a name and LinkedIn or X profile URL, then requires the user to select or add
+  the associated company.
   Profile URL slugs and handles are only suggestions and may not identify a
   person's actual display name. iOS share-sheet integration is not supported
   by this web app. Install the separate Job Search icon from Job Search
@@ -198,7 +201,7 @@ features/
 ├── planner/               # Weekly task planner — sub-tasks, reorder (shared question-hub-db)
 ├── project-features/      # Per-project features + versions (shared question-hub-db)
 ├── logger/                # Log entries (Dexie)
-└── job-search/            # Companies, leads, touchpoints, talking points, actions, applications, templates, achievements, settings, and share capture (Dexie v17; backup v10)
+└── job-search/            # Companies, leads, touchpoints, talking points, actions, applications, templates, achievements, settings, and share capture (Dexie v18; backup v10)
 lib/
 ├── site.ts                # Site name, description, keywords, URLs
 └── export/                # Shared JSON download / validation helpers

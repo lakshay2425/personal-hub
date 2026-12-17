@@ -98,8 +98,8 @@ may remain open even when its source message is replied to.
 ## Implementation details
 
 1. **Persistence:** `LeadAction` and `LeadActionLead` are stored in IndexedDB
-   schema version 17. The migration adds indexed tables without changing
-   existing records.
+   schema version 17. Schema version 18 adds a company LinkedIn URL field and
+   backfills existing companies with an empty value.
 2. **Repository and hook:** Shared task and per-lead link operations validate
    titles and lead/touchpoint relationships. Status and completion timestamps
    are maintained per link.

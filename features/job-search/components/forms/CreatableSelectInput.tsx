@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { useRecentSelections } from "../../hooks/useRecentSelections";
 import { sortByRecentSelection } from "../../lib/recentSelections";
@@ -33,6 +33,7 @@ export function CreatableSelectInput({
 }: CreatableSelectInputProps) {
   const [isCreating, setIsCreating] = useState(false);
   const { recent, remember } = useRecentSelections(recentSelectionKey);
+  const pendingRecentSelection = useRef<string | null>(null);
 
   const selectOptions = useMemo(() => {
     const merged = new Set(
@@ -78,12 +79,19 @@ export function CreatableSelectInput({
       required={required}
       onChange={(event) => {
         if (event.target.value === "__create_new__") {
+          pendingRecentSelection.current = null;
           onChange("");
           setIsCreating(true);
           return;
         }
+        pendingRecentSelection.current = event.target.value;
         onChange(event.target.value);
-        remember(event.target.value);
+      }}
+      onBlur={() => {
+        if (pendingRecentSelection.current !== null) {
+          remember(pendingRecentSelection.current);
+          pendingRecentSelection.current = null;
+        }
       }}
       className={inputClass}
     >

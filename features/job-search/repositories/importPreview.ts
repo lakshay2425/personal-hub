@@ -183,6 +183,7 @@ function companyFields(company: Company): Record<string, unknown> {
     companyName: company.companyName,
     sector: company.sector,
     website: company.website,
+    linkedin: company.linkedin,
     notes: company.notes,
   };
 }
@@ -297,7 +298,7 @@ export function createJobSearchImportPlan(
         ? differences(
             companyFields(existing),
             companyFields(incoming),
-            ["companyName", "sector", "website", "notes"],
+            ["companyName", "sector", "website", "linkedin", "notes"],
           )
         : [],
       undefined,

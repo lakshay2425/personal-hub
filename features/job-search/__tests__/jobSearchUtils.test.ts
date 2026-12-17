@@ -72,6 +72,7 @@ function company(id: number): Company {
     companyName: `Company ${id}`,
     sector: "",
     website: "",
+    linkedin: "",
     notes: "",
     createdAt: 1,
     updatedAt: 1,
@@ -192,8 +193,8 @@ describe("lead list helpers", () => {
   it("groups leads by company alphabetically and names missing companies safely", () => {
     const leads = [lead(1, 2), lead(2, 1), lead(3, 9)];
     const companies = new Map<number, Company>([
-      [1, { id: 1, companyName: "Zeta", sector: "", website: "", notes: "", createdAt: 0, updatedAt: 0 }],
-      [2, { id: 2, companyName: "Acme", sector: "", website: "", notes: "", createdAt: 0, updatedAt: 0 }],
+      [1, { id: 1, companyName: "Zeta", sector: "", website: "", linkedin: "", notes: "", createdAt: 0, updatedAt: 0 }],
+      [2, { id: 2, companyName: "Acme", sector: "", website: "", linkedin: "", notes: "", createdAt: 0, updatedAt: 0 }],
     ]);
     assert.deepEqual(
       groupLeadsByCompany(leads, companies).map(({ companyName, leads: group }) => [
@@ -306,9 +307,11 @@ describe("lead snooze helpers", () => {
   });
 
   it("accepts older backups without snooze fields", () => {
+    const legacyCompany = { ...company(1) };
+    Reflect.deleteProperty(legacyCompany, "linkedin");
     const backup = validateJobSearchBackup({
       version: 7,
-      companies: [company(1)],
+      companies: [legacyCompany],
       leads: [
         lead(1, 1),
         {
@@ -325,6 +328,7 @@ describe("lead snooze helpers", () => {
     assert.equal(backup.leads[0].snoozeReason, undefined);
     assert.equal(backup.leads[1].snoozedUntil, "2026-06-20");
     assert.equal(backup.leads[1].snoozeReason, "Waiting for role to open");
+    assert.equal(backup.companies[0].linkedin, "");
   });
 
   it("preserves custom lead statuses in current backups", () => {

@@ -14,6 +14,7 @@ const company = {
   companyName: "Acme",
   sector: "Technology",
   website: "https://acme.example",
+  linkedin: "",
   notes: "",
   createdAt: 1,
   updatedAt: 1,
@@ -91,6 +92,25 @@ test("classifies matching companies and leads by normalized name and company", (
   assert.equal(plan.companies[0].existingId, 30);
   assert.equal(plan.leads[0].classification, "existing");
   assert.equal(plan.leads[0].existingId, 40);
+});
+
+test("previews a company LinkedIn URL change as a conflict", () => {
+  const plan = createJobSearchImportPlan(
+    payload({
+      companies: [
+        { ...company, linkedin: "https://linkedin.com/company/acme" },
+      ],
+    }),
+    snapshot({
+      companies: [{ ...company, id: 30 }],
+    }),
+  );
+
+  assert.equal(plan.companies[0].classification, "conflict");
+  assert.deepEqual(
+    plan.companies[0].differences.map((difference) => difference.field),
+    ["linkedin"],
+  );
 });
 
 test("matches talking points by lead and creation time, and previews edits as conflicts", () => {

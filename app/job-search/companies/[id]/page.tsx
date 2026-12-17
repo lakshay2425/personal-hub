@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ApplicationCard } from "@/features/job-search/components/ApplicationCard";
 import { EmptyState } from "@/features/job-search/components/EmptyState";
 import { CompanyFormModal } from "@/features/job-search/components/forms/CompanyFormModal";
+import { normalizeProfileUrl } from "@/features/job-search/lib/leadProfileUtils";
 import { LoadingState } from "@/features/job-search/components/LoadingState";
 import {
   MobileCardHeader,
@@ -117,12 +118,22 @@ export default function CompanyDetailPage() {
             )}
             {company.website && (
               <a
-                href={company.website}
+                href={normalizeProfileUrl(company.website)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-2 inline-block break-all text-sm text-blue-600 hover:underline dark:text-blue-400"
               >
                 {company.website}
+              </a>
+            )}
+            {company.linkedin && (
+              <a
+                href={normalizeProfileUrl(company.linkedin)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-block break-all text-sm text-blue-600 hover:underline dark:text-blue-400"
+              >
+                Visit LinkedIn
               </a>
             )}
             {company.notes && (

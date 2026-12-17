@@ -39,6 +39,7 @@ function CompanyFormFields({
   const [companyName, setCompanyName] = useState(company?.companyName ?? "");
   const [sector, setSector] = useState(company?.sector ?? "");
   const [website, setWebsite] = useState(company?.website ?? "");
+  const [linkedin, setLinkedin] = useState(company?.linkedin ?? "");
   const [notes, setNotes] = useState(company?.notes ?? "");
   const [sectorOptions, setSectorOptions] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -64,7 +65,7 @@ function CompanyFormFields({
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      await onSubmit({ companyName, sector, website, notes });
+      await onSubmit({ companyName, sector, website, linkedin, notes });
       onClose();
     } finally {
       setIsSubmitting(false);
@@ -97,6 +98,14 @@ function CompanyFormFields({
             value={website}
             onChange={setWebsite}
             placeholder="https://example.com"
+            type="url"
+          />
+        </FormField>
+        <FormField label="LinkedIn page">
+          <TextInput
+            value={linkedin}
+            onChange={setLinkedin}
+            placeholder="https://linkedin.com/company/..."
             type="url"
           />
         </FormField>

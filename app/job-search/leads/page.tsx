@@ -787,6 +787,7 @@ function LeadsPageContent() {
       companyName: companyName.trim().replace(/\s+/g, " "),
       sector: "",
       website: "",
+      linkedin: "",
       notes: "",
     });
     toast.success("Company created. You can fill in details later.");

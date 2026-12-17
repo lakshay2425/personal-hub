@@ -9,7 +9,7 @@ export interface ShareCapturePrefill {
   companyName: string;
   leadName: string;
   companyWebsite: string;
-  companyNotes: string;
+  companyLinkedin: string;
   linkedinUrl: string;
   xProfileUrl: string;
   suggestedChannel: "LinkedIn" | "X";
@@ -123,9 +123,7 @@ export function parseSharedContent(content: SharedContent): ShareCapturePrefill 
   const xHandle = url && isX ? getXHandle(url) : "";
   const linkedinUrl = linkedinProfileSlug ? sharedUrl : "";
   const xProfileUrl = xHandle ? `https://x.com/${encodeURIComponent(xHandle)}` : "";
-  const companyNotes = isLinkedIn
-    ? `${linkedinCompanySlug ? "LinkedIn company page" : "LinkedIn page"}: ${sharedUrl}`
-    : "";
+  const companyLinkedin = linkedinCompanySlug ? sharedUrl : "";
   const companyWebsite = sharedUrl && !isLinkedIn ? sharedUrl : "";
 
   return {
@@ -136,7 +134,7 @@ export function parseSharedContent(content: SharedContent): ShareCapturePrefill 
       nameFromSlug(linkedinProfileSlug) ||
       nameFromSlug(xHandle),
     companyWebsite,
-    companyNotes,
+    companyLinkedin,
     linkedinUrl,
     xProfileUrl,
     suggestedChannel: isX ? "X" : "LinkedIn",

@@ -300,7 +300,7 @@ Import is full overwrite of `logEntries`.
 ## `job-search-tracker-db`
 
 **Source:** `features/job-search/db.ts`  
-**Current version:** 16
+**Current version:** 18
 
 ### Migration history (`job-search-tracker-db`)
 
@@ -322,6 +322,8 @@ Import is full overwrite of `logEntries`.
 | 14 | Add `scheduledFirstFollowUpDate` to leads |
 | 15 | Add the `achievements` table |
 | 16 | Add shared `leadActions` and per-lead `leadActionLeads` tables; existing records are unchanged |
+| 17 | Add `leadTalkingPoints`; existing records are unchanged |
+| 18 | Add `linkedin` to companies and backfill existing records with an empty string |
 
 ### `companies`
 
@@ -331,6 +333,7 @@ Import is full overwrite of `logEntries`.
 | `companyName` | `string` | Required |
 | `sector` | `string` | |
 | `website` | `string` | |
+| `linkedin` | `string` | LinkedIn company page URL |
 | `notes` | `string` | |
 | `createdAt` | `number` | Unix ms |
 | `updatedAt` | `number` | Unix ms |
