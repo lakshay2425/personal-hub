@@ -11,16 +11,16 @@ import type {
   LeadTouchpoint,
 } from "../types";
 
-export interface LeadActionLinkInput {
-  leadId: number;
-  dueDate?: string;
-  sourceTouchpointId?: number | null;
-}
-
 export interface CreateLeadActionInput {
   title: string;
   details: string;
-  leadLinks: LeadActionLinkInput[];
+}
+
+export interface LinkLeadActionInput {
+  actionId: number;
+  leadId: number;
+  dueDate?: string;
+  sourceTouchpointId?: number | null;
 }
 
 function normalizeDueDate(value: string | undefined): string {
@@ -53,29 +53,30 @@ function validateStatus(value: LeadActionStatus): LeadActionStatus {
   return value;
 }
 
-async function validateLeadLinks(leadLinks: LeadActionLinkInput[]) {
-  if (leadLinks.length === 0) {
-    throw new Error("Select at least one lead");
-  }
-  const uniqueLeadIds = [...new Set(leadLinks.map(({ leadId }) => leadId))];
-  if (uniqueLeadIds.length !== leadLinks.length) {
-    throw new Error("A task can only be linked to a lead once");
-  }
-
+async function validateLeadActionLink(input: LinkLeadActionInput) {
   const database = getDB();
-  for (const link of leadLinks) {
-    const lead = await database.leads.get(link.leadId);
-    if (!lead) throw new Error("Lead not found");
-    if (link.sourceTouchpointId != null) {
-      const touchpoint = await database.leadTouchpoints.get(
-        link.sourceTouchpointId,
-      );
-      if (!touchpoint || touchpoint.leadId !== link.leadId) {
-        throw new Error("Source touchpoint must belong to the selected lead");
-      }
-    }
-    normalizeDueDate(link.dueDate);
+  if (!(await database.leadActions.get(input.actionId))) {
+    throw new Error("Action not found");
   }
+  if (!(await database.leads.get(input.leadId))) {
+    throw new Error("Lead not found");
+  }
+  const existingLink = await database.leadActionLeads
+    .where("[actionId+leadId]")
+    .equals([input.actionId, input.leadId])
+    .first();
+  if (existingLink) {
+    throw new Error("This task is already linked to the selected lead");
+  }
+  if (input.sourceTouchpointId != null) {
+    const touchpoint = await database.leadTouchpoints.get(
+      input.sourceTouchpointId,
+    );
+    if (!touchpoint || touchpoint.leadId !== input.leadId) {
+      throw new Error("Source touchpoint must belong to the selected lead");
+    }
+  }
+  return normalizeDueDate(input.dueDate);
 }
 
 async function hydrateLinks(
@@ -166,6 +167,21 @@ export async function getAllLeadActions(): Promise<LeadActionWithLead[]> {
   return hydrateLinks(links);
 }
 
+export async function getAllLeadActionTasks(): Promise<
+  Array<LeadAction & { id: number }>
+> {
+  const database = getDB();
+  const tasks = await database.leadActions.toArray();
+  return tasks
+    .map((task) => {
+      if (task.id === undefined) {
+        throw new Error("Action is missing its local ID");
+      }
+      return { ...task, id: task.id };
+    })
+    .sort((a, b) => b.createdAt - a.createdAt || b.id - a.id);
+}
+
 export async function getLeadActionsByLeadId(
   leadId: number,
 ): Promise<LeadActionWithLead[]> {
@@ -189,10 +205,30 @@ export async function createLeadAction(
 ): Promise<number> {
   const title = normalizeTitle(input.title);
   const details = input.details.trim();
-  const leadLinks = input.leadLinks.map((link) => ({
-    ...link,
-    dueDate: normalizeDueDate(link.dueDate),
-  }));
+  const database = getDB();
+
+  return database.transaction(
+    "rw",
+    database.leadActions,
+    async () => {
+      const now = Date.now();
+      const actionId = await database.leadActions.add({
+        title,
+        details,
+        createdAt: now,
+        updatedAt: now,
+      });
+      if (typeof actionId !== "number") {
+        throw new Error("Could not save action");
+      }
+      return actionId;
+    },
+  );
+}
+
+export async function linkLeadActionToLead(
+  input: LinkLeadActionInput,
+): Promise<number> {
   const database = getDB();
 
   return database.transaction(
@@ -204,27 +240,22 @@ export async function createLeadAction(
       database.leadTouchpoints,
     ],
     async () => {
-      await validateLeadLinks(leadLinks);
+      const validatedDueDate = await validateLeadActionLink(input);
       const now = Date.now();
-      const actionId = await database.leadActions.add({
-        title,
-        details,
+      const linkId = await database.leadActionLeads.add({
+        actionId: input.actionId,
+        leadId: input.leadId,
+        sourceTouchpointId: input.sourceTouchpointId ?? null,
+        status: "open",
+        dueDate: validatedDueDate,
         createdAt: now,
         updatedAt: now,
+        completedAt: null,
       });
-      for (const link of leadLinks) {
-        await database.leadActionLeads.add({
-          actionId: actionId as number,
-          leadId: link.leadId,
-          sourceTouchpointId: link.sourceTouchpointId ?? null,
-          status: "open",
-          dueDate: link.dueDate ?? "",
-          createdAt: now,
-          updatedAt: now,
-          completedAt: null,
-        });
+      if (typeof linkId !== "number") {
+        throw new Error("Could not link action to lead");
       }
-      return actionId as number;
+      return linkId;
     },
   );
 }
@@ -232,24 +263,11 @@ export async function createLeadAction(
 export async function updateLeadAction(
   actionId: number,
   data: Partial<Pick<LeadAction, "title" | "details">>,
-  leadIds?: number[],
 ): Promise<void> {
   const database = getDB();
-  const uniqueLeadIds = leadIds === undefined ? undefined : [...new Set(leadIds)];
-  if (uniqueLeadIds && uniqueLeadIds.length === 0) {
-    throw new Error("A task must stay linked to at least one lead");
-  }
-  if (uniqueLeadIds && uniqueLeadIds.length !== leadIds?.length) {
-    throw new Error("A task can only be linked to a lead once");
-  }
-
   await database.transaction(
     "rw",
-    [
-      database.leadActions,
-      database.leadActionLeads,
-      database.leads,
-    ],
+    database.leadActions,
     async () => {
       const existing = await database.leadActions.get(actionId);
       if (!existing) throw new Error("Action not found");
@@ -257,43 +275,6 @@ export async function updateLeadAction(
       if (data.title !== undefined) changes.title = normalizeTitle(data.title);
       if (data.details !== undefined) changes.details = data.details.trim();
       await database.leadActions.update(actionId, changes);
-      if (uniqueLeadIds === undefined) return;
-
-      for (const leadId of uniqueLeadIds) {
-        if (!(await database.leads.get(leadId))) {
-          throw new Error("Lead not found");
-        }
-      }
-
-      const currentLinks = await database.leadActionLeads
-        .where("actionId")
-        .equals(actionId)
-        .toArray();
-      const selectedIds = new Set(uniqueLeadIds);
-      const linksToRemove = currentLinks.filter(
-        (link) => !selectedIds.has(link.leadId),
-      );
-      if (linksToRemove.length > 0) {
-        await database.leadActionLeads.bulkDelete(
-          linksToRemove.map((link) => link.id!),
-        );
-      }
-
-      const existingLeadIds = new Set(currentLinks.map((link) => link.leadId));
-      const now = Date.now();
-      for (const leadId of uniqueLeadIds) {
-        if (existingLeadIds.has(leadId)) continue;
-        await database.leadActionLeads.add({
-          actionId,
-          leadId,
-          sourceTouchpointId: null,
-          status: "open",
-          dueDate: "",
-          createdAt: now,
-          updatedAt: now,
-          completedAt: null,
-        });
-      }
     },
   );
 }
@@ -353,18 +334,11 @@ export async function deleteLeadActionLead(linkId: number): Promise<void> {
   const database = getDB();
   await database.transaction(
     "rw",
-    [database.leadActions, database.leadActionLeads],
+    database.leadActionLeads,
     async () => {
       const link = await database.leadActionLeads.get(linkId);
       if (!link) return;
       await database.leadActionLeads.delete(linkId);
-      const remaining = await database.leadActionLeads
-        .where("actionId")
-        .equals(link.actionId)
-        .count();
-      if (remaining === 0) {
-        await database.leadActions.delete(link.actionId);
-      }
     },
   );
 }

@@ -16,7 +16,6 @@ export async function deleteCompanyCascade(companyId: number): Promise<void> {
       database.leads,
       database.applications,
       database.leadTouchpoints,
-      database.leadActions,
       database.leadActionLeads,
       database.leadTalkingPoints,
       database.activityLogs,
@@ -37,11 +36,6 @@ export async function deleteCompanyCascade(companyId: number): Promise<void> {
         .filter(Boolean);
 
       if (leadIds.length > 0) {
-        const actionLinks = await database.leadActionLeads
-          .where("leadId")
-          .anyOf(leadIds)
-          .toArray();
-        const actionIds = [...new Set(actionLinks.map((link) => link.actionId))];
         await database.leadTouchpoints
           .where("leadId")
           .anyOf(leadIds)
@@ -54,13 +48,6 @@ export async function deleteCompanyCascade(companyId: number): Promise<void> {
           .where("leadId")
           .anyOf(leadIds)
           .delete();
-        for (const actionId of actionIds) {
-          const remaining = await database.leadActionLeads
-            .where("actionId")
-            .equals(actionId)
-            .count();
-          if (remaining === 0) await database.leadActions.delete(actionId);
-        }
       }
 
       await database.leads.where("companyId").equals(companyId).delete();
@@ -86,27 +73,14 @@ export async function deleteLeadWithLogs(leadId: number): Promise<void> {
     [
       database.leads,
       database.leadTouchpoints,
-      database.leadActions,
       database.leadActionLeads,
       database.leadTalkingPoints,
       database.activityLogs,
     ],
     async () => {
-      const links = await database.leadActionLeads
-        .where("leadId")
-        .equals(leadId)
-        .toArray();
-      const actionIds = [...new Set(links.map((link) => link.actionId))];
       await database.leadTouchpoints.where("leadId").equals(leadId).delete();
       await database.leadTalkingPoints.where("leadId").equals(leadId).delete();
       await database.leadActionLeads.where("leadId").equals(leadId).delete();
-      for (const actionId of actionIds) {
-        const remaining = await database.leadActionLeads
-          .where("actionId")
-          .equals(actionId)
-          .count();
-        if (remaining === 0) await database.leadActions.delete(actionId);
-      }
       await deleteActivityLogsForEntity("lead", leadId);
       await database.leads.delete(leadId);
       await logActivity("lead", leadId, "Lead Deleted");
@@ -124,17 +98,11 @@ export async function deleteLeadsWithLogs(leadIds: number[]): Promise<void> {
     [
       database.leads,
       database.leadTouchpoints,
-      database.leadActions,
       database.leadActionLeads,
       database.leadTalkingPoints,
       database.activityLogs,
     ],
     async () => {
-      const links = await database.leadActionLeads
-        .where("leadId")
-        .anyOf(uniqueLeadIds)
-        .toArray();
-      const actionIds = [...new Set(links.map((link) => link.actionId))];
       await database.leadTouchpoints
         .where("leadId")
         .anyOf(uniqueLeadIds)
@@ -147,13 +115,6 @@ export async function deleteLeadsWithLogs(leadIds: number[]): Promise<void> {
         .where("leadId")
         .anyOf(uniqueLeadIds)
         .delete();
-      for (const actionId of actionIds) {
-        const remaining = await database.leadActionLeads
-          .where("actionId")
-          .equals(actionId)
-          .count();
-        if (remaining === 0) await database.leadActions.delete(actionId);
-      }
       await deleteActivityLogsForEntities("lead", uniqueLeadIds);
       await database.leads.bulkDelete(uniqueLeadIds);
 

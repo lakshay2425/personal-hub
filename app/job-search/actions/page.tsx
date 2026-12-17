@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/features/job-search/components/EmptyState";
 import { LeadActionFormModal } from "@/features/job-search/components/forms/LeadActionFormModal";
+import LeadActionLinkForm from "@/features/job-search/components/forms/LeadActionLinkForm";
 import { LoadingState } from "@/features/job-search/components/LoadingState";
 import { PageHeader } from "@/features/job-search/components/PageHeader";
 import { useCompanies } from "@/features/job-search/hooks/useCompanies";
@@ -33,8 +34,17 @@ const fieldClassName =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50";
 
 export default function ActionsPage() {
-  const { actions, isLoading, addAction, editAction, editActionLead, removeActionLead, removeAction } =
-    useLeadActions();
+  const {
+    actions,
+    tasks,
+    isLoading,
+    addAction,
+    editAction,
+    linkAction,
+    editActionLead,
+    removeActionLead,
+    removeAction,
+  } = useLeadActions();
   const { leads, isLoading: isLoadingLeads } = useLeads();
   const { companies, isLoading: isLoadingCompanies } = useCompanies();
   const [search, setSearch] = useState("");
@@ -45,6 +55,7 @@ export default function ActionsPage() {
   const [editingAction, setEditingAction] = useState<LeadAction | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [activeTab, setActiveTab] = useState<"create" | "link">("create");
   const today = getTodayDateString();
 
   const companyById = useMemo(
@@ -63,6 +74,10 @@ export default function ActionsPage() {
         })),
     [leads, companyById],
   );
+  const unlinkedTasks = useMemo(() => {
+    const linkedTaskIds = new Set(actions.map((action) => action.actionId));
+    return tasks.filter((task) => !linkedTaskIds.has(task.id));
+  }, [actions, tasks]);
 
   const filteredActions = useMemo(() => {
     let result = actions;
@@ -97,7 +112,7 @@ export default function ActionsPage() {
   ) => {
     try {
       await addAction(input);
-      toast.success("Action added");
+      toast.success("Task created");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not add action");
       throw error;
@@ -107,11 +122,10 @@ export default function ActionsPage() {
   const handleUpdate = async (
     actionId: number,
     data: Pick<LeadAction, "title" | "details">,
-    leadIds?: number[],
   ) => {
     try {
-      await editAction(actionId, data, leadIds);
-      toast.success("Shared task updated");
+      await editAction(actionId, data);
+      toast.success("Task updated");
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Could not update task",
@@ -147,22 +161,123 @@ export default function ActionsPage() {
     <div>
       <PageHeader
         title="Actions"
-        description="Track commitments across leads. A shared task is stored once, with a separate status for each lead."
-        action={
-          <button
-            type="button"
-            onClick={() => {
-              setEditingAction(null);
-              setIsFormOpen(true);
-            }}
-            className="w-full rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 sm:w-auto dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
-          >
-            Add action
-          </button>
-        }
+        description="Create tasks first, then link them to leads in a separate step."
       />
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div
+        role="tablist"
+        aria-label="Actions"
+        className="mb-5 flex gap-2 border-b border-zinc-200 dark:border-zinc-800"
+      >
+        {([
+          ["create", "Create tasks"],
+          ["link", "Link tasks to leads"],
+        ] as const).map(([tab, label]) => (
+          <button
+            key={tab}
+            id={`actions-tab-${tab}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab}
+            aria-controls={`actions-panel-${tab}`}
+            onClick={() => setActiveTab(tab)}
+            className={`border-b-2 px-3 py-2 text-sm font-medium ${
+              activeTab === tab
+                ? "border-indigo-600 text-indigo-700 dark:text-indigo-300"
+                : "border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "create" ? (
+        <section
+          id="actions-panel-create"
+          role="tabpanel"
+          aria-labelledby="actions-tab-create"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-medium text-zinc-900 dark:text-zinc-50">
+                Tasks not yet linked to a lead
+              </h2>
+              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                Creating a task here does not associate it with anyone.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingAction(null);
+                setIsFormOpen(true);
+              }}
+              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-900"
+            >
+              Create task
+            </button>
+          </div>
+
+          {unlinkedTasks.length === 0 ? (
+            <EmptyState
+              title="No unlinked tasks"
+              description="Create a task here, then link it to a lead from the other tab."
+            />
+          ) : (
+            <div className="space-y-3">
+              {unlinkedTasks.map((task) => (
+                <article
+                  key={task.id}
+                  className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
+                >
+                  <h3 className="break-words font-medium text-zinc-900 dark:text-zinc-50">
+                    {task.title}
+                  </h3>
+                  {task.details ? (
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-zinc-600 dark:text-zinc-400">
+                      {task.details}
+                    </p>
+                  ) : null}
+                  <div className="mt-3 flex gap-4 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingAction(task);
+                        setIsFormOpen(true);
+                      }}
+                      className="text-xs font-medium text-zinc-600 hover:underline dark:text-zinc-400"
+                    >
+                      Edit task
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget({ type: "task", action: task })}
+                      className="text-xs font-medium text-red-600 hover:underline dark:text-red-400"
+                    >
+                      Delete task
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <section
+          id="actions-panel-link"
+          role="tabpanel"
+          aria-labelledby="actions-tab-link"
+          className="space-y-5"
+        >
+          <LeadActionLinkForm
+            tasks={tasks}
+            leadOptions={leadOptions}
+            existingLinks={actions}
+            onLink={linkAction}
+          />
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <input
           type="search"
           value={search}
@@ -215,18 +330,8 @@ export default function ActionsPage() {
 
       {actions.length === 0 ? (
         <EmptyState
-          title="No actions yet"
-          description="Add a commitment once and link it to one or more leads."
-          action={
-            <button
-              type="button"
-              onClick={() => setIsFormOpen(true)}
-              disabled={leads.length === 0}
-              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-900"
-            >
-              Add action
-            </button>
-          }
+          title="No linked actions yet"
+          description="Create a task in the first tab, then link it to a lead here."
         />
       ) : filteredActions.length === 0 ? (
         <EmptyState
@@ -319,7 +424,7 @@ export default function ActionsPage() {
                   }}
                   className="text-xs font-medium text-zinc-600 hover:underline dark:text-zinc-400"
                 >
-                  Edit shared task / linked leads
+                  Edit task
                 </button>
                 <button
                   type="button"
@@ -335,12 +440,14 @@ export default function ActionsPage() {
                   }
                   className="text-xs font-medium text-red-600 hover:underline dark:text-red-400"
                 >
-                  Delete task for all leads
+                  Delete task and all lead links
                 </button>
               </div>
             </article>
           ))}
         </div>
+      )}
+        </section>
       )}
 
       <LeadActionFormModal
@@ -349,16 +456,7 @@ export default function ActionsPage() {
           setIsFormOpen(false);
           setEditingAction(null);
         }}
-        leadOptions={leadOptions}
         action={editingAction}
-        initialLeadIds={
-          editingAction?.id
-            ? actions
-                .filter((action) => action.actionId === editingAction.id)
-                .map((action) => action.leadId)
-            : undefined
-        }
-        allowLeadSelection={Boolean(editingAction)}
         onCreate={handleCreate}
         onUpdate={handleUpdate}
       />
@@ -369,13 +467,13 @@ export default function ActionsPage() {
         onConfirm={() => void handleDelete()}
         title={
           deleteTarget?.type === "task"
-            ? "Delete shared task"
+            ? "Delete task"
             : "Unlink action"
         }
         message={
           deleteTarget?.type === "task"
             ? `Delete "${deleteTarget.action.title}" and all of its lead links? This cannot be undone.`
-            : `Unlink "${deleteTarget?.action.action.title}" from ${deleteTarget?.action.lead.name}? The shared task remains linked to other leads.`
+            : `Unlink "${deleteTarget?.action.action.title}" from ${deleteTarget?.action.lead.name}? The task will remain available to link again.`
         }
         confirmLabel={deleteTarget?.type === "task" ? "Delete task" : "Unlink"}
         loadingLabel={isDeleting ? "Working..." : undefined}

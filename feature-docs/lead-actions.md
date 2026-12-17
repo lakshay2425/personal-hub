@@ -2,8 +2,9 @@
 
 ## Status
 
-**Implemented.** Tasks are stored once and linked to one or more leads. Status
-and due date belong to each task–lead link, not to the shared task.
+**Implemented.** Tasks are created without a lead, then linked to one or more
+leads in a separate step. Status and due date belong to each task–lead link,
+not to the shared task.
 
 ## Review
 
@@ -20,8 +21,9 @@ is the commitment.
 
 ## Recommendation
 
-Add a Job Search **Actions** section for open and completed commitments, and
-show each lead's actions in that lead's detail view. Call the per-lead links
+Use the Job Search **Actions** section to create and track commitments. Keep
+task creation separate from lead linking: create a task first without a lead,
+then select it in the link tab and search for the lead. Call the per-lead links
 “actions” in the UI and describe them as commitments in supporting text. The
 underlying task is shared: one task may be linked to several leads.
 
@@ -31,18 +33,19 @@ for each linked lead.
 
 ### Example
 
-1. Open a lead and add a touchpoint for the message that was sent.
-2. From Actions, add one task titled “Write a blog about the Vaultex
-   architecture improvement” and select each lead who is expecting it.
+1. In Actions > Create tasks, add “Write a blog about the Vaultex architecture
+   improvement.” This task is not linked to any lead yet.
+2. In Actions > Link tasks to leads, choose the task, search for the lead, and
+   link them. Repeat for each lead who is expecting the deliverable.
 3. Optionally add details and a due date. From a lead's detail view, the task
-   can also be linked to the touchpoint that contains the promise.
-4. Find the same task under each linked lead. Mark it done for a lead when the
-   blog has been shared with that person; other leads' statuses remain
-   unchanged.
+   can be linked to the touchpoint that contains the promise.
+4. Find the task in the linked-actions list and under each linked lead. Mark it
+   done for a lead when the blog has been shared with that person; other leads'
+   statuses remain unchanged.
 
-Tasks can also be created from a lead's detail view, which links the task to
-that lead. Do not require a touchpoint: users may have made the commitment in a
-conversation that is not recorded in Job Search.
+The lead detail view displays linked actions and provides a shortcut to the
+Actions page. Do not require a touchpoint: users may have made the commitment
+in a conversation that is not recorded in Job Search.
 
 ## Scope and behavior
 
@@ -51,10 +54,14 @@ conversation that is not recorded in Job Search.
 - Default to outstanding actions, ordered by overdue/due date and then creation
   date. Provide filters for status, due date, and lead; include a way to view
   completed and cancelled actions.
-- Support creating, editing, completing, cancelling, and deleting an action.
-- The lead detail shows its actions, with a shortcut to add one. The global
-  view and lead detail resolve to the same shared task and the same per-lead
-  status record.
+- Create and edit tasks without lead links. In a separate tab, search for a
+  lead and link an existing task; do not combine creation and linking in one
+  form or step.
+- Support completing, cancelling, unlinking, and deleting actions. Unlinking
+  an action preserves its shared task, even when it no longer has any leads.
+- The lead detail shows its actions, with a shortcut to the Actions page. The
+  global view and lead detail resolve to the same shared task and the same
+  per-lead status record.
 - Search should include the action title/details and the linked lead/company.
 - Due date is optional. Do not invent a due date or automatically schedule
   outreach when an action is created.
@@ -91,27 +98,31 @@ may remain open even when its source message is replied to.
 ## Implementation details
 
 1. **Persistence:** `LeadAction` and `LeadActionLead` are stored in IndexedDB
-   schema version 16. The migration adds indexed tables without changing
+   schema version 17. The migration adds indexed tables without changing
    existing records.
 2. **Repository and hook:** Shared task and per-lead link operations validate
    titles and lead/touchpoint relationships. Status and completion timestamps
    are maintained per link.
-3. **UI:** `/job-search/actions` provides the global list and navigation item.
-   The lead detail also lists its actions and can create one with an optional
-   source touchpoint.
-4. **Lifecycle:** Lead/company deletion removes their links and removes shared
-   tasks only when no links remain. Deleting a source touchpoint clears its
+3. **UI:** `/job-search/actions` has separate Create tasks and Link tasks to
+   leads tabs. The lead-search picker filters by name, role, or company. The
+   lead detail lists its actions and links to the Actions page; it does not
+   create-and-link a task in one step.
+4. **Lifecycle:** Lead/company deletion removes their links but preserves
+   shared tasks as unlinked tasks. Deleting a source touchpoint clears its
    optional link without deleting the task–lead relationship.
-5. **Backup:** Version 9 exports include shared tasks and task–lead links.
-   Older backups remain importable with no tasks. The additive preview remaps
-   IDs and surfaces changed task/link fields for explicit conflict resolution.
+5. **Backup:** Version 10 exports include shared tasks, task–lead links, and
+   talking points. Tasks with no lead links are valid and survive backup
+   import/export. Older backups remain importable with no tasks. The additive
+   preview remaps IDs and surfaces changed task/link fields for explicit
+   conflict resolution.
 6. **Verification:** Focused tests cover import classification and validation,
    due-date filtering and ordering, and search across task and lead context.
 
 ## Acceptance criteria
 
 - A user can create one “Write a blog about the Vaultex architecture
-  improvement” task and link it to multiple intended leads.
+  improvement” task without a lead, then search and link it to multiple
+  intended leads in a separate step.
 - The action is visible both in the global Actions section and on that lead.
 - Each global-list action identifies its lead and company and links to the lead
   detail.
@@ -123,8 +134,8 @@ may remain open even when its source message is replied to.
   commitments distinguishable.
 - Actions do not create or alter touchpoints, lead statuses, or outreach
   follow-up scheduling.
-- Removing a lead/company removes its links and deletes tasks that no longer
-  have any leads; removing a source touchpoint preserves the task link and
+- Removing a lead/company or unlinking an action preserves tasks that no longer
+  have any lead links; removing a source touchpoint preserves the task link and
   clears its optional source reference.
 - Existing local data and old backups remain usable, and repeated imports do
   not duplicate the same action.

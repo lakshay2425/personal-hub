@@ -307,7 +307,6 @@ export function LeadDetailModal({
           {activeTab === "actions" ? (
             <LeadActionsSection
               lead={lead}
-              companyName={company?.companyName ?? "Unknown company"}
               touchpoints={lead.touchpoints}
             />
           ) : null}

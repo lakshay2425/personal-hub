@@ -7,12 +7,15 @@ import {
   deleteLeadAction,
   deleteLeadActionLead,
   getAllLeadActions,
+  getAllLeadActionTasks,
   getLeadActionsByLeadId,
+  linkLeadActionToLead,
   updateLeadAction,
   updateLeadActionLead,
 } from "../repositories/leadActionsRepository";
 import type {
   CreateLeadActionInput,
+  LinkLeadActionInput,
 } from "../repositories/leadActionsRepository";
 import type {
   LeadAction,
@@ -22,29 +25,43 @@ import type {
 
 export function useLeadActions(leadId?: number) {
   const [actions, setActions] = useState<LeadActionWithLead[]>([]);
+  const [tasks, setTasks] = useState<Array<LeadAction & { id: number }>>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const refresh = useCallback(async () => {
-    const data =
-      leadId === undefined
-        ? await getAllLeadActions()
-        : await getLeadActionsByLeadId(leadId);
-    setActions(data);
+    if (leadId === undefined) {
+      const [data, taskData] = await Promise.all([
+        getAllLeadActions(),
+        getAllLeadActionTasks(),
+      ]);
+      setActions(data);
+      setTasks(taskData);
+    } else {
+      const data = await getLeadActionsByLeadId(leadId);
+      setActions(data);
+    }
     setIsLoading(false);
   }, [leadId]);
 
   useEffect(() => {
     let cancelled = false;
-    const load =
-      leadId === undefined
-        ? getAllLeadActions()
-        : getLeadActionsByLeadId(leadId);
-    void load.then((data) => {
-      if (!cancelled) {
-        setActions(data);
-        setIsLoading(false);
+    const load = async () => {
+      if (leadId === undefined) {
+        const [data, taskData] = await Promise.all([
+          getAllLeadActions(),
+          getAllLeadActionTasks(),
+        ]);
+        if (!cancelled) {
+          setActions(data);
+          setTasks(taskData);
+        }
+      } else {
+        const data = await getLeadActionsByLeadId(leadId);
+        if (!cancelled) setActions(data);
       }
-    });
+      if (!cancelled) setIsLoading(false);
+    };
+    void load();
     return () => {
       cancelled = true;
     };
@@ -63,10 +80,18 @@ export function useLeadActions(leadId?: number) {
     async (
       id: number,
       data: Partial<Pick<LeadAction, "title" | "details">>,
-      leadIds?: number[],
     ) => {
-      await updateLeadAction(id, data, leadIds);
+      await updateLeadAction(id, data);
       await refresh();
+    },
+    [refresh],
+  );
+
+  const linkAction = useCallback(
+    async (input: LinkLeadActionInput) => {
+      const id = await linkLeadActionToLead(input);
+      await refresh();
+      return id;
     },
     [refresh],
   );
@@ -106,10 +131,12 @@ export function useLeadActions(leadId?: number) {
 
   return {
     actions,
+    tasks,
     isLoading,
     refresh,
     addAction,
     editAction,
+    linkAction,
     editActionLead,
     removeActionLead,
     removeAction,

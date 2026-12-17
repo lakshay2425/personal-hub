@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import toast from "react-hot-toast";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -16,19 +17,16 @@ import { LeadActionFormModal } from "./forms/LeadActionFormModal";
 
 interface LeadActionsSectionProps {
   lead: Lead & { id: number };
-  companyName: string;
   touchpoints: LeadTouchpoint[];
 }
 
 export function LeadActionsSection({
   lead,
-  companyName,
   touchpoints,
 }: LeadActionsSectionProps) {
   const {
     actions,
     isLoading,
-    addAction,
     editAction,
     editActionLead,
     removeActionLead,
@@ -37,20 +35,6 @@ export function LeadActionsSection({
   const [editingAction, setEditingAction] = useState<LeadAction | null>(null);
   const [unlinkingAction, setUnlinkingAction] =
     useState<LeadActionWithLead | null>(null);
-
-  const handleCreate = async (
-    input: Parameters<typeof addAction>[0],
-  ) => {
-    try {
-      await addAction(input);
-      toast.success("Action added");
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not add action",
-      );
-      throw error;
-    }
-  };
 
   const handleUpdate = async (
     actionId: number,
@@ -101,20 +85,16 @@ export function LeadActionsSection({
             Actions
           </h3>
           <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Shared tasks can be linked to more than one lead; status is tracked
-            separately for each lead.
+            Create tasks first, then link them to this lead from the Actions
+            page. Status and due date are tracked per lead.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditingAction(null);
-            setIsFormOpen(true);
-          }}
+        <Link
+          href="/job-search/actions"
           className="shrink-0 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
         >
-          Add action
-        </button>
+          Manage actions
+        </Link>
       </div>
 
       {isLoading ? (
@@ -242,11 +222,7 @@ export function LeadActionsSection({
           setIsFormOpen(false);
           setEditingAction(null);
         }}
-        leadOptions={[{ lead, companyName }]}
-        initialLeadId={editingAction ? undefined : lead.id}
-        sourceTouchpoints={touchpoints}
         action={editingAction}
-        onCreate={handleCreate}
         onUpdate={handleUpdate}
       />
 
@@ -255,7 +231,7 @@ export function LeadActionsSection({
         onClose={() => setUnlinkingAction(null)}
         onConfirm={() => void handleUnlink()}
         title="Unlink action from lead"
-        message={`Unlink "${unlinkingAction?.action.title}" from ${lead.name}? The shared task remains linked to any other leads.`}
+        message={`Unlink "${unlinkingAction?.action.title}" from ${lead.name}? The task will remain available to link again.`}
         confirmLabel="Unlink"
         loadingLabel="Unlinking..."
       />

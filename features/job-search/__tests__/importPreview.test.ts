@@ -283,3 +283,21 @@ test("matches a shared task once and previews each lead status independently", (
     ["status", "dueDate"],
   );
 });
+
+test("previews standalone tasks without requiring a lead link", () => {
+  const task = {
+    id: 5,
+    title: "Write the blog",
+    details: "Share the architecture update",
+    createdAt: 500,
+    updatedAt: 500,
+  };
+  const plan = createJobSearchImportPlan(
+    payload({ leadActions: [task], leadActionLeads: [] }),
+    snapshot(),
+  );
+
+  assert.equal(plan.actions[0].classification, "new");
+  assert.equal(plan.actions[0].incoming.title, task.title);
+  assert.deepEqual(plan.actionLinks, []);
+});

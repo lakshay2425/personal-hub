@@ -402,6 +402,29 @@ describe("lead snooze helpers", () => {
     );
   });
 
+  it("accepts standalone tasks without lead links in version 10 backups", () => {
+    const backup = validateJobSearchBackup({
+      version: 10,
+      companies: [company(1)],
+      leads: [lead(1, 1)],
+      applications: [],
+      leadActions: [
+        {
+          id: 8,
+          title: "Write the blog",
+          details: "Share the architecture update",
+          createdAt: 100,
+          updatedAt: 100,
+        },
+      ],
+      leadActionLeads: [],
+      leadTalkingPoints: [],
+    });
+
+    assert.equal(backup.leadActions.length, 1);
+    assert.equal(backup.leadActionLeads.length, 0);
+  });
+
   it("rejects a task lead link to a touchpoint belonging to another lead", () => {
     assert.throws(() =>
       validateJobSearchBackup({

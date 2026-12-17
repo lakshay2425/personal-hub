@@ -474,13 +474,7 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
           : null,
     };
   });
-  if (
-    leadActions.some(
-      (action) =>
-        action.id === undefined ||
-        !leadActionLeads.some((link) => link.actionId === action.id),
-    )
-  ) {
+  if (leadActions.some((action) => action.id === undefined)) {
     throw new InvalidBackupError();
   }
 
