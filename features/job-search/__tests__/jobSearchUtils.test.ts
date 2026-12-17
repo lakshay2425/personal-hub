@@ -336,6 +336,92 @@ describe("lead snooze helpers", () => {
     });
 
     assert.equal(backup.leads[0].status, "Prospect");
+    assert.deepEqual(backup.leadActions, []);
+    assert.deepEqual(backup.leadActionLeads, []);
+  });
+
+  it("validates version 9 shared tasks and per-lead status links", () => {
+    const backup = validateJobSearchBackup({
+      version: 9,
+      companies: [company(1)],
+      leads: [lead(1, 1)],
+      applications: [],
+      leadTouchpoints: [],
+      leadActions: [
+        {
+          id: 8,
+          title: "Write the blog",
+          details: "Share the architecture update",
+          createdAt: 100,
+          updatedAt: 100,
+        },
+      ],
+      leadActionLeads: [
+        {
+          id: 9,
+          actionId: 8,
+          leadId: 1,
+          sourceTouchpointId: null,
+          status: "inProgress",
+          dueDate: "2026-12-20",
+          createdAt: 100,
+          updatedAt: 101,
+          completedAt: null,
+        },
+      ],
+    });
+
+    assert.equal(backup.version, 9);
+    assert.equal(backup.leadActions[0].title, "Write the blog");
+    assert.equal(backup.leadActionLeads[0].status, "inProgress");
+  });
+
+  it("rejects a task lead link to a touchpoint belonging to another lead", () => {
+    assert.throws(() =>
+      validateJobSearchBackup({
+        version: 9,
+        companies: [company(1)],
+        leads: [lead(1, 1), lead(2, 1)],
+        applications: [],
+        leadTouchpoints: [
+          {
+            id: 4,
+            leadId: 2,
+            channel: "LinkedIn",
+            type: "Message",
+            purpose: "",
+            status: "Sent",
+            responseStatus: "Not responded",
+            templateId: null,
+            context: "",
+            occurredAt: 100,
+            createdAt: 100,
+          },
+        ],
+        leadActions: [
+          {
+            id: 8,
+            title: "Write the blog",
+            details: "",
+            createdAt: 100,
+            updatedAt: 100,
+          },
+        ],
+        leadActionLeads: [
+          {
+            id: 9,
+            actionId: 8,
+            leadId: 1,
+            sourceTouchpointId: 4,
+            status: "open",
+            dueDate: "",
+            createdAt: 100,
+            updatedAt: 100,
+            completedAt: null,
+          },
+        ],
+      }),
+    );
   });
 
   it("rejects leads whose company is missing from the backup", () => {

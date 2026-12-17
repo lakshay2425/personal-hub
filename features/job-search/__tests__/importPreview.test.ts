@@ -40,13 +40,15 @@ function payload(
   overrides: Partial<JobSearchBackupPayload> = {},
 ): JobSearchBackupPayload {
   return {
-    version: 8,
+    version: 9,
     companies: [company],
     leads: [lead],
     applications: [],
     leadTouchpoints: [],
     templates: [],
     achievements: [],
+    leadActions: [],
+    leadActionLeads: [],
     listSettings: [],
     weeklyTargetSettings: [],
     ...overrides,
@@ -63,6 +65,8 @@ function snapshot(
     touchpoints: [],
     templates: [],
     achievements: [],
+    leadActions: [],
+    leadActionLeads: [],
     listSettings: {},
     ...overrides,
   };
@@ -192,5 +196,55 @@ test("rejects ambiguous local company matches instead of choosing one silently",
         }),
       ),
     AmbiguousJobSearchMatchError,
+  );
+});
+
+test("matches a shared task once and previews each lead status independently", () => {
+  const task = {
+    id: 5,
+    title: "Write the blog",
+    details: "Share the architecture update",
+    createdAt: 500,
+    updatedAt: 500,
+  };
+  const taskLead = {
+    id: 6,
+    actionId: 5,
+    leadId: 10,
+    sourceTouchpointId: null,
+    status: "open" as const,
+    dueDate: "2026-12-20",
+    createdAt: 500,
+    updatedAt: 500,
+    completedAt: null,
+  };
+  const plan = createJobSearchImportPlan(
+    payload({
+      leadActions: [task],
+      leadActionLeads: [taskLead],
+    }),
+    snapshot({
+      companies: [{ ...company, id: 30 }],
+      leads: [{ ...lead, id: 40, companyId: 30 }],
+      leadActions: [{ ...task, id: 50 }],
+      leadActionLeads: [
+        {
+          ...taskLead,
+          id: 60,
+          actionId: 50,
+          leadId: 40,
+          status: "inProgress",
+          dueDate: "",
+        },
+      ],
+    }),
+  );
+
+  assert.equal(plan.actions[0].classification, "existing");
+  assert.equal(plan.actions[0].existingId, 50);
+  assert.equal(plan.actionLinks[0].classification, "conflict");
+  assert.deepEqual(
+    plan.actionLinks[0].differences.map((difference) => difference.field),
+    ["status", "dueDate"],
   );
 });

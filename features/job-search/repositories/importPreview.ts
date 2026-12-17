@@ -2,6 +2,8 @@ import type {
   Achievement,
   Application,
   Company,
+  LeadAction,
+  LeadActionLead,
   Lead,
   LeadTouchpoint,
   Template,
@@ -14,7 +16,9 @@ export type ImportSection =
   | "applications"
   | "touchpoints"
   | "templates"
-  | "achievements";
+  | "achievements"
+  | "actions"
+  | "actionLinks";
 
 export type ImportClassification = "existing" | "new" | "conflict";
 export type ImportConflictChoice = "keep-local" | "use-imported";
@@ -45,6 +49,8 @@ export interface ImportSnapshot {
   touchpoints: LeadTouchpoint[];
   templates: Template[];
   achievements: Achievement[];
+  leadActions: LeadAction[];
+  leadActionLeads: LeadActionLead[];
   listSettings: unknown;
 }
 
@@ -57,6 +63,8 @@ export interface JobSearchImportPlan {
   touchpoints: ImportPreviewItem<LeadTouchpoint>[];
   templates: ImportPreviewItem<Template>[];
   achievements: ImportPreviewItem<Achievement>[];
+  actions: ImportPreviewItem<LeadAction>[];
+  actionLinks: ImportPreviewItem<LeadActionLead>[];
 }
 
 type EntityTarget = { key: string; localId?: number };
@@ -222,6 +230,24 @@ function achievementFields(achievement: Achievement): Record<string, unknown> {
     title: achievement.title,
     conciseVersion: achievement.conciseVersion,
     detailedVersion: achievement.detailedVersion,
+  };
+}
+
+function actionFields(action: LeadAction): Record<string, unknown> {
+  return {
+    title: action.title,
+    details: action.details,
+  };
+}
+
+function actionLeadFields(
+  actionLead: LeadActionLead,
+  sourceTouchpointTargetKey: string,
+): Record<string, unknown> {
+  return {
+    status: actionLead.status,
+    dueDate: actionLead.dueDate,
+    sourceTouchpointTargetKey,
   };
 }
 
@@ -446,6 +472,7 @@ export function createJobSearchImportPlan(
     }
   });
 
+  const touchpointTargets = new Map<number, EntityTarget>();
   const touchpointItems: ImportPreviewItem<LeadTouchpoint>[] = [];
   const touchpointsByIdentity = new Map<string, ImportPreviewItem<LeadTouchpoint>>();
   payload.leadTouchpoints.forEach((incoming, index) => {
@@ -506,6 +533,14 @@ export function createJobSearchImportPlan(
         : priorImport?.targetKey ?? `touchpoint:new:${index}`,
     );
     touchpointItems.push(item);
+    if (incoming.id !== undefined) {
+      touchpointTargets.set(
+        incoming.id,
+        existingId !== undefined
+          ? { key: `touchpoint:${existingId}`, localId: existingId }
+          : { key: item.targetKey ?? item.key },
+      );
+    }
     if (!touchpointsByIdentity.has(identity)) {
       touchpointsByIdentity.set(identity, item);
     }
@@ -552,6 +587,152 @@ export function createJobSearchImportPlan(
     }
   });
 
+  const actionTargets = new Map<number, EntityTarget>();
+  const actionItems: ImportPreviewItem<LeadAction>[] = [];
+  const actionsByIdentity = new Map<string, ImportPreviewItem<LeadAction>>();
+  payload.leadActions.forEach((incoming, index) => {
+    const identity = `${normalizeText(incoming.title)}:${incoming.createdAt}`;
+    const localMatches = snapshot.leadActions.filter(
+      (action) =>
+        normalizeText(action.title) === normalizeText(incoming.title) &&
+        action.createdAt === incoming.createdAt,
+    );
+    const localMatch = uniqueLocalMatch(
+      localMatches,
+      "action",
+      incoming.title,
+    );
+    const priorImport = actionsByIdentity.get(identity);
+    const existing = localMatch ?? priorImport?.incoming;
+    const existingId = localMatch?.id;
+    const targetKey =
+      existingId !== undefined
+        ? `action:${existingId}`
+        : priorImport?.targetKey ?? `action:new:${index}`;
+    const item = makeItem(
+      "actions",
+      index,
+      incoming,
+      incoming.id,
+      incoming.title,
+      existing,
+      existingId,
+      existing
+        ? differences(
+            actionFields(existing),
+            actionFields(incoming),
+            ["title", "details"],
+          )
+        : [],
+      undefined,
+      targetKey,
+    );
+    actionItems.push(item);
+    if (!actionsByIdentity.has(identity)) {
+      actionsByIdentity.set(identity, item);
+    }
+    if (incoming.id !== undefined) {
+      actionTargets.set(
+        incoming.id,
+        existingId !== undefined
+          ? { key: `action:${existingId}`, localId: existingId }
+          : { key: targetKey },
+      );
+    }
+  });
+
+  const actionLinkItems: ImportPreviewItem<LeadActionLead>[] = [];
+  const actionLinksByIdentity = new Map<
+    string,
+    ImportPreviewItem<LeadActionLead>
+  >();
+  payload.leadActionLeads.forEach((incoming, index) => {
+    const actionTarget = actionTargets.get(incoming.actionId);
+    const leadTarget = leadTargets.get(incoming.leadId);
+    const action = payload.leadActions.find(
+      (candidate) => candidate.id === incoming.actionId,
+    );
+    const incomingLead = payload.leads.find(
+      (candidate) => candidate.id === incoming.leadId,
+    );
+    const localLead = snapshot.leads.find(
+      (candidate) => candidate.id === leadTarget?.localId,
+    );
+    const leadName = incomingLead?.name ?? localLead?.name ?? "Unknown lead";
+    const companyName =
+      (incomingLead &&
+        payload.companies.find(
+          (company) => company.id === incomingLead.companyId,
+        )?.companyName) ??
+      snapshot.companies.find(
+        (company) => company.id === localLead?.companyId,
+      )?.companyName ??
+      "Unknown company";
+    const sourceTouchpointTarget =
+      incoming.sourceTouchpointId === null
+        ? { key: "touchpoint:none" }
+        : touchpointTargets.get(incoming.sourceTouchpointId) ?? {
+            key: `touchpoint:missing:${incoming.sourceTouchpointId}`,
+          };
+    const identity = `${leadTarget?.key ?? `missing-lead:${incoming.leadId}`}:${normalizeText(action?.title)}:${action?.createdAt ?? "missing-date"}`;
+    const localMatches =
+      actionTarget?.localId === undefined || leadTarget?.localId === undefined
+        ? []
+        : snapshot.leadActionLeads.filter(
+            (link) =>
+              link.actionId === actionTarget.localId &&
+              link.leadId === leadTarget.localId,
+          );
+    const localMatch = uniqueLocalMatch(
+      localMatches,
+      "action link",
+      `${action?.title ?? "Unknown task"} for ${leadName}`,
+    );
+    const priorImport = actionLinksByIdentity.get(identity);
+    const existing = localMatch ?? priorImport?.incoming;
+    const existingId = localMatch?.id;
+    const existingSourceTouchpointTargetKey = existing
+      ? localMatch
+        ? existing.sourceTouchpointId === null
+          ? "touchpoint:none"
+          : `touchpoint:${existing.sourceTouchpointId}`
+        : existing.sourceTouchpointId === null
+          ? "touchpoint:none"
+          : touchpointTargets.get(existing.sourceTouchpointId)?.key ??
+            `touchpoint:missing:${existing.sourceTouchpointId}`
+      : "touchpoint:none";
+    const item = makeItem(
+      "actionLinks",
+      index,
+      incoming,
+      incoming.id,
+      `${action?.title ?? "Unknown task"} — ${leadName}`,
+      existing,
+      existingId,
+      existing
+        ? differences(
+            actionLeadFields(
+              existing,
+              existingSourceTouchpointTargetKey,
+            ),
+            actionLeadFields(
+              incoming,
+              sourceTouchpointTarget.key,
+            ),
+            ["status", "dueDate", "sourceTouchpointTargetKey"],
+          )
+        : [],
+      `${leadName} · ${companyName}`,
+      existingId !== undefined
+        ? `action-link:${existingId}`
+        : priorImport?.targetKey ?? `action-link:new:${index}`,
+    );
+    actionLinkItems.push(item);
+    if (!actionLinksByIdentity.has(identity)) {
+      actionLinksByIdentity.set(identity, item);
+    }
+  });
+
   return {
     payload,
     snapshotFingerprint: fingerprintImportSnapshot(snapshot),
@@ -561,6 +742,8 @@ export function createJobSearchImportPlan(
     touchpoints: touchpointItems,
     templates: templateItems,
     achievements: achievementItems,
+    actions: actionItems,
+    actionLinks: actionLinkItems,
   };
 }
 
@@ -572,5 +755,7 @@ export function getImportPlanItems(plan: JobSearchImportPlan) {
     ...plan.touchpoints,
     ...plan.templates,
     ...plan.achievements,
+    ...plan.actions,
+    ...plan.actionLinks,
   ];
 }

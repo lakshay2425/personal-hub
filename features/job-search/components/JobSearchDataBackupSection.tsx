@@ -21,6 +21,8 @@ import type {
   Achievement,
   Application,
   Company,
+  LeadAction,
+  LeadActionLead,
   Lead,
   LeadTouchpoint,
   Template,
@@ -32,7 +34,9 @@ type PreviewEntry =
   | ImportPreviewItem<Application>
   | ImportPreviewItem<LeadTouchpoint>
   | ImportPreviewItem<Template>
-  | ImportPreviewItem<Achievement>;
+  | ImportPreviewItem<Achievement>
+  | ImportPreviewItem<LeadAction>
+  | ImportPreviewItem<LeadActionLead>;
 
 interface JobSearchDataBackupSectionProps {
   onExport: () => Promise<unknown>;
@@ -52,6 +56,8 @@ function getPlanSections(plan: JobSearchImportPlan) {
     ["touchpoints", "Touchpoints", plan.touchpoints],
     ["templates", "Templates", plan.templates],
     ["achievements", "Achievements", plan.achievements],
+    ["actions", "Shared tasks", plan.actions],
+    ["actionLinks", "Task links to leads", plan.actionLinks],
   ] as const;
 }
 
@@ -353,7 +359,9 @@ function PreviewItem({
           </p>
           {item.relationship && (
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              {isTouchpoint ? "Lead: " : "Company/type: "}
+              {isTouchpoint || item.key.startsWith("actionLinks:")
+                ? "Lead/company: "
+                : "Company/type: "}
               {item.relationship}
             </p>
           )}

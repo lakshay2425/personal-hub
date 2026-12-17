@@ -8,6 +8,12 @@ export type TouchpointResponseStatus = string;
 
 export type TouchpointType = string;
 
+export type LeadActionStatus =
+  | "open"
+  | "inProgress"
+  | "done"
+  | "cancelled";
+
 export type ProductOutreachChannel = "Instagram" | "LinkedIn" | "X" | "Email";
 
 export type ApplicationStatus =
@@ -101,6 +107,34 @@ export interface LeadTouchpoint {
   createdAt: number;
 }
 
+export interface LeadAction {
+  id?: number;
+  title: string;
+  details: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface LeadActionLead {
+  id?: number;
+  actionId: number;
+  leadId: number;
+  sourceTouchpointId: number | null;
+  status: LeadActionStatus;
+  dueDate: string;
+  createdAt: number;
+  updatedAt: number;
+  completedAt: number | null;
+}
+
+export interface LeadActionWithLead extends LeadActionLead {
+  id: number;
+  action: LeadAction & { id: number };
+  lead: Lead & { id: number };
+  companyName: string;
+  sourceTouchpoint?: LeadTouchpoint;
+}
+
 export interface LeadWithTouchpoints extends Lead {
   id: number;
   touchpoints: LeadTouchpoint[];
@@ -186,7 +220,7 @@ export interface CompanyWithCounts extends Company {
 }
 
 export interface GlobalSearchResult {
-  type: "company" | "lead" | "application";
+  type: "company" | "lead" | "application" | "action";
   id: number;
   title: string;
   subtitle: string;

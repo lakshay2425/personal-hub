@@ -9,6 +9,8 @@ export async function exportJobSearchData() {
     leadTouchpoints,
     templates,
     achievements,
+    leadActions,
+    leadActionLeads,
     listSettings,
     weeklyTargetSettings,
   ] = await Promise.all([
@@ -18,12 +20,14 @@ export async function exportJobSearchData() {
     db.leadTouchpoints.toArray(),
     db.templates.toArray(),
     db.achievements.toArray(),
+    db.leadActions.toArray(),
+    db.leadActionLeads.toArray(),
     db.listSettings.toArray(),
     db.weeklyTargetSettings.toArray(),
   ]);
 
   return {
-    version: 8,
+    version: 9,
     exportedAt: new Date().toISOString(),
     companies,
     leads: leads.map((lead) => ({
@@ -34,6 +38,8 @@ export async function exportJobSearchData() {
     leadTouchpoints,
     templates,
     achievements,
+    leadActions,
+    leadActionLeads,
     listSettings,
     weeklyTargetSettings,
   };

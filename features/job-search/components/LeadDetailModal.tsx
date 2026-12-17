@@ -11,6 +11,7 @@ import { LeadEmailButton } from "./LeadEmailButton";
 import { SnoozedBadge } from "./SnoozedBadge";
 import { LeadSocialLinks } from "./LeadSocialLinks";
 import { LeadTouchpointRow } from "./LeadTouchpointRow";
+import { LeadActionsSection } from "./LeadActionsSection";
 import { mobileActionClass } from "./MobileListCard";
 import type { TouchpointQuickUpdate } from "../lib/touchpointInlineActions";
 
@@ -177,6 +178,12 @@ export function LeadDetailModal({
             Delete lead
           </button>
         </div>
+
+        <LeadActionsSection
+          lead={lead}
+          companyName={company?.companyName ?? "Unknown company"}
+          touchpoints={lead.touchpoints}
+        />
 
         <div>
           <h3 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-50">

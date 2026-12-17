@@ -278,12 +278,27 @@ export async function updateTouchpoint(
 
 export async function deleteTouchpoint(id: number): Promise<void> {
   const database = getDB();
-  const existing = await database.leadTouchpoints.get(id);
-  if (!existing) return;
-
-  await database.leadTouchpoints.delete(id);
-  await evaluateLeadStatus(existing.leadId);
-  await logActivity("lead", existing.leadId, "Touchpoint Deleted");
+  await database.transaction(
+    "rw",
+    [
+      database.leadTouchpoints,
+      database.leadActionLeads,
+      database.leads,
+      database.listSettings,
+      database.activityLogs,
+    ],
+    async () => {
+      const existing = await database.leadTouchpoints.get(id);
+      if (!existing) return;
+      await database.leadActionLeads
+        .where("sourceTouchpointId")
+        .equals(id)
+        .modify({ sourceTouchpointId: null, updatedAt: Date.now() });
+      await database.leadTouchpoints.delete(id);
+      await evaluateLeadStatus(existing.leadId);
+      await logActivity("lead", existing.leadId, "Touchpoint Deleted");
+    },
+  );
 }
 
 export function matchesLeadTouchpointQuery(

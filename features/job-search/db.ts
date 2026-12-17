@@ -16,6 +16,8 @@ import type {
   Application,
   Company,
   JobSearchListSettings,
+  LeadAction,
+  LeadActionLead,
   Lead,
   LeadTouchpoint,
   ProductOutreachContact,
@@ -71,6 +73,8 @@ class JobSearchDatabase extends Dexie {
     "id"
   >;
   leadTouchpoints!: EntityTable<LeadTouchpoint, "id">;
+  leadActions!: EntityTable<LeadAction, "id">;
+  leadActionLeads!: EntityTable<LeadActionLead, "id">;
   listSettings!: EntityTable<JobSearchListSettings, "id">;
   weeklyTargetSettings!: EntityTable<WeeklyTargetSettings, "id">;
 
@@ -459,6 +463,23 @@ class JobSearchDatabase extends Dexie {
       productOutreachContacts: "++id, label, createdAt",
       productOutreachInteractions: "++id, contactId, channel, handle, createdAt",
       leadTouchpoints: "++id, leadId, channel, status, type, occurredAt, createdAt",
+      listSettings: "id",
+      weeklyTargetSettings: "id",
+    });
+
+    this.version(16).stores({
+      companies: "++id, companyName, sector, createdAt",
+      leads: "++id, companyId, name, role, channel, status, nextFollowUpDate, scheduledFirstFollowUpDate, createdAt",
+      applications: "++id, companyId, role, portal, status, appliedDate, createdAt",
+      templates: "++id, type, title, createdAt, updatedAt",
+      achievements: "++id, title, createdAt, updatedAt",
+      activityLogs: "++id, entityType, entityId, action, timestamp",
+      productOutreachContacts: "++id, label, createdAt",
+      productOutreachInteractions: "++id, contactId, channel, handle, createdAt",
+      leadTouchpoints: "++id, leadId, channel, status, type, occurredAt, createdAt",
+      leadActions: "++id, createdAt, updatedAt",
+      leadActionLeads:
+        "++id, actionId, leadId, status, dueDate, sourceTouchpointId, createdAt, updatedAt, &[actionId+leadId]",
       listSettings: "id",
       weeklyTargetSettings: "id",
     });

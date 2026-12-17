@@ -300,7 +300,7 @@ Import is full overwrite of `logEntries`.
 ## `job-search-tracker-db`
 
 **Source:** `features/job-search/db.ts`  
-**Current version:** 12
+**Current version:** 16
 
 ### Migration history (`job-search-tracker-db`)
 
@@ -318,6 +318,10 @@ Import is full overwrite of `logEntries`.
 | 10 | Remove the obsolete lead `type` field |
 | 11 | Add `weeklyTargetSettings` |
 | 12 | Add optional `purpose` to lead touchpoints; existing records default to an empty purpose |
+| 13 | Add `nextFollowUpDate` to leads |
+| 14 | Add `scheduledFirstFollowUpDate` to leads |
+| 15 | Add the `achievements` table |
+| 16 | Add shared `leadActions` and per-lead `leadActionLeads` tables; existing records are unchanged |
 
 ### `companies`
 
@@ -357,6 +361,7 @@ Import is full overwrite of `logEntries`.
 | Page | Route | Channels shown | In-list actions |
 |------|-------|----------------|-----------------|
 | Leads | `/job-search/leads` | All lead channels | Alumni filter, touchpoint filters, social profile links, copy email, company menu actions |
+| Actions | `/job-search/actions` | All leads | Shared tasks with separate per-lead status and due date |
 | Job Outreach | `/job-search/outreach` | LinkedIn, X | Alumni filter, social profile links, channel quick actions, bulk touchpoint actions |
 | Product Outreach | `/product-outreach` | Instagram, LinkedIn, X, Email | Grouped contact cards with interaction timeline; Link, Copy context, Edit, Delete per interaction |
 
@@ -404,6 +409,35 @@ Company lead actions include deleting all leads for a company and opening the co
 | `createdAt` | `number` | Unix ms |
 
 **Indexes:** `id`, `leadId`, `channel`, `status`, `type`, `occurredAt`, `createdAt`
+
+---
+
+### `leadActions` and `leadActionLeads`
+
+`leadActions` stores each shared task once. `leadActionLeads` links that task
+to one or more leads and stores the status and optional due date separately
+for every lead. A task has no status of its own.
+
+| Table | Field | Type | Notes |
+|-------|-------|------|-------|
+| `leadActions` | `id` | `number` | Auto-increment primary key |
+| `leadActions` | `title` | `string` | Required shared task description |
+| `leadActions` | `details` | `string` | Optional shared context |
+| `leadActions` | `createdAt`, `updatedAt` | `number` | Unix ms |
+| `leadActionLeads` | `id` | `number` | Auto-increment primary key |
+| `leadActionLeads` | `actionId` | `number` | FK → `leadActions.id` |
+| `leadActionLeads` | `leadId` | `number` | FK → `leads.id` |
+| `leadActionLeads` | `sourceTouchpointId` | `number \| null` | Optional FK → `leadTouchpoints.id`; must belong to this lead |
+| `leadActionLeads` | `status` | `"open" \| "inProgress" \| "done" \| "cancelled"` | Per-lead status, defaults to `open` |
+| `leadActionLeads` | `dueDate` | `YYYY-MM-DD` string or empty | Optional per-lead due date |
+| `leadActionLeads` | `createdAt`, `updatedAt` | `number` | Unix ms |
+| `leadActionLeads` | `completedAt` | `number \| null` | Per-lead completion timestamp |
+
+`leadActionLeads` has indexes on `actionId`, `leadId`, `status`, `dueDate`,
+and `sourceTouchpointId`, plus a unique compound index on `[actionId+leadId]`.
+Unlinking one lead preserves the shared task while other links exist; removing
+the last link removes the task. Deleting a source touchpoint clears the
+optional reference without deleting the task link.
 
 ---
 
@@ -524,7 +558,7 @@ Deleting a template does not cascade-delete linked records; orphaned IDs display
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "exportedAt": "ISO-8601 string",
   "companies": [],
   "leads": [],
@@ -532,6 +566,8 @@ Deleting a template does not cascade-delete linked records; orphaned IDs display
   "leadTouchpoints": [],
   "templates": [],
   "achievements": [],
+  "leadActions": [],
+  "leadActionLeads": [],
   "listSettings": [],
   "weeklyTargetSettings": []
 }
@@ -543,13 +579,13 @@ Settings remain in the export for backup compatibility but are not changed by
 an import.
 
 Import first analyzes the backup and shows companies, leads, applications,
-touchpoints, templates, and achievements as existing, new, or conflicting.
-No database writes occur until the user reviews the preview, resolves every
-conflict, and confirms. New records are added with fresh local IDs and related
-IDs are remapped. Existing records are preserved unless the user explicitly
-chooses to update a conflict. The selected writes run in one Dexie
-transaction; if local data changes after preview, the importer refreshes the
-preview instead of applying stale decisions.
+touchpoints, templates, achievements, shared tasks, and task–lead links as
+existing, new, or conflicting. No database writes occur until the user reviews
+the preview, resolves every conflict, and confirms. New records are added with
+fresh local IDs and related IDs are remapped. Existing records are preserved
+unless the user explicitly chooses to update a conflict. The selected writes
+run in one Dexie transaction; if local data changes after preview, the
+importer refreshes the preview instead of applying stale decisions.
 
 Company and lead names are matched case-insensitively with surrounding and
 repeated whitespace normalized. Leads are scoped to their company. Applications
@@ -559,13 +595,19 @@ time as event identity; differing status/response or content is presented as a
 conflict. Local settings are used when recalculating lead status and follow-up
 fields after importing or updating touchpoints.
 
+Shared tasks are matched by normalized title and original creation timestamp.
+Their lead links are matched by the mapped lead and task identity. A linked
+task's status and due date are per lead; importing a status change never
+changes another lead's link.
+
 **Backward compatibility:**
 
 | Backup `version` | Notes |
 |------------------|-------|
 | 1–2 | Legacy records are normalized; optional newer arrays/settings receive defaults |
 | 3–6 | Missing newer tables and settings are initialized empty or with defaults; legacy `coldEmails` are migrated to touchpoints when no touchpoints are present |
-| 7–8 | Touchpoints, achievements, and settings are accepted; Product Outreach and activity-log fields in older backups are ignored |
+| 7–8 | Touchpoints, achievements, and settings are accepted; actions default to empty; Product Outreach and activity-log fields are ignored |
+| 9 | Shared tasks and task–lead links are included with action, lead, and touchpoint ID remapping |
 
 Across versions, missing `isAlumni` imports as `false`; old X-channel leads
 with their profile URL only in `linkedin` are backfilled to `xProfile`.

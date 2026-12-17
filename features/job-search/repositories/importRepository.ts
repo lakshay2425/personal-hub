@@ -36,6 +36,8 @@ import type {
   Application,
   Company,
   JobSearchListSettings,
+  LeadAction,
+  LeadActionLead,
   Lead,
   LeadTouchpoint,
   LegacyColdEmail,
@@ -51,13 +53,15 @@ const CORE_ARRAYS = [
 ] as const;
 
 export type JobSearchBackupPayload = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   companies: Company[];
   leads: Lead[];
   applications: Application[];
   leadTouchpoints: LeadTouchpoint[];
   templates: Template[];
   achievements: Achievement[];
+  leadActions: LeadAction[];
+  leadActionLeads: LeadActionLead[];
   listSettings: JobSearchListSettings[];
   weeklyTargetSettings: WeeklyTargetSettings[];
 };
@@ -159,7 +163,8 @@ function assertCoreBackupShape(data: unknown): Record<string, unknown[]> {
     version !== 5 &&
     version !== 6 &&
     version !== 7 &&
-    version !== 8
+    version !== 8 &&
+    version !== 9
   ) {
     throw new InvalidBackupError();
   }
@@ -223,6 +228,38 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
         typeof achievement.updatedAt === "number",
       )
     : [];
+  if (
+    backupVersion >= 9 &&
+    (!Array.isArray(record.leadActions) ||
+      !Array.isArray(record.leadActionLeads))
+  ) {
+    throw new InvalidBackupError();
+  }
+  const leadActions =
+    backupVersion >= 9
+      ? (record.leadActions as LeadAction[])
+      : [];
+  if (
+    leadActions.some(
+      (action) => !action || typeof action !== "object" || Array.isArray(action),
+    )
+  ) {
+    throw new InvalidBackupError();
+  }
+  const leadActionIds = assertUniqueRecordIds(leadActions);
+  if (
+    leadActions.some(
+      (action) =>
+        !action ||
+        typeof action.title !== "string" ||
+        !action.title.trim() ||
+        typeof action.details !== "string" ||
+        !Number.isFinite(action.createdAt) ||
+        !Number.isFinite(action.updatedAt),
+    )
+  ) {
+    throw new InvalidBackupError();
+  }
 
   const normalizedLeads = (arrays.leads as Lead[]).map((lead) => {
     const channel = isLeadChannel(lead.channel)
@@ -336,6 +373,79 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
     throw new InvalidBackupError();
   }
 
+  const actionStatuses = new Set([
+    "open",
+    "inProgress",
+    "done",
+    "cancelled",
+  ]);
+  const rawActionLinks =
+    backupVersion >= 9
+      ? (record.leadActionLeads as LeadActionLead[])
+      : [];
+  if (
+    rawActionLinks.some(
+      (link) => !link || typeof link !== "object" || Array.isArray(link),
+    )
+  ) {
+    throw new InvalidBackupError();
+  }
+  assertOptionalUniqueRecordIds(rawActionLinks);
+  const actionLeadIdentities = new Set<string>();
+  const leadActionLeads = rawActionLinks.map((link) => {
+    if (
+      !link ||
+      !Number.isInteger(link.actionId) ||
+      !leadActionIds.has(link.actionId) ||
+      !Number.isInteger(link.leadId) ||
+      !leadIdsFromBackup.has(link.leadId) ||
+      !actionStatuses.has(link.status) ||
+      !Number.isFinite(link.createdAt) ||
+      !Number.isFinite(link.updatedAt)
+    ) {
+      throw new InvalidBackupError();
+    }
+    const identity = `${link.actionId}:${link.leadId}`;
+    if (actionLeadIdentities.has(identity)) {
+      throw new InvalidBackupError();
+    }
+    actionLeadIdentities.add(identity);
+    const sourceTouchpointId =
+      link.sourceTouchpointId === undefined
+        ? null
+        : link.sourceTouchpointId;
+    if (
+      sourceTouchpointId !== null &&
+      (!Number.isInteger(sourceTouchpointId) ||
+        !touchpointIds.has(sourceTouchpointId) ||
+        migratedTouchpoints.find(
+          (touchpoint) => touchpoint.id === sourceTouchpointId,
+        )?.leadId !== link.leadId)
+    ) {
+      throw new InvalidBackupError();
+    }
+    return {
+      ...link,
+      sourceTouchpointId,
+      dueDate: normalizeDateOnly(link.dueDate),
+      completedAt:
+        link.status === "done"
+          ? Number.isFinite(link.completedAt)
+            ? link.completedAt
+            : link.updatedAt
+          : null,
+    };
+  });
+  if (
+    leadActions.some(
+      (action) =>
+        action.id === undefined ||
+        !leadActionLeads.some((link) => link.actionId === action.id),
+    )
+  ) {
+    throw new InvalidBackupError();
+  }
+
   let leadsWithStatus = normalizedLeads;
   if (backupVersion < 7) {
     const contactedLeadIds = new Set<number>();
@@ -363,13 +473,15 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
       : [createDefaultWeeklyTargetSettings()];
 
   return {
-    version: 8,
+    version: 9,
     companies,
     leads: leadsWithStatus,
     applications,
     leadTouchpoints: migratedTouchpoints,
     templates,
     achievements,
+    leadActions,
+    leadActionLeads,
     listSettings,
     weeklyTargetSettings,
   };
@@ -427,9 +539,17 @@ async function loadImportSnapshot(
   const touchpoints = matchingLeadIds.length
     ? await db.leadTouchpoints.where("leadId").anyOf(matchingLeadIds).toArray()
     : [];
-  const [templates, achievements, storedSettings] = await Promise.all([
+  const [
+    templates,
+    achievements,
+    leadActions,
+    leadActionLeads,
+    storedSettings,
+  ] = await Promise.all([
     db.templates.toArray(),
     db.achievements.toArray(),
+    db.leadActions.toArray(),
+    db.leadActionLeads.toArray(),
     db.listSettings.get(1),
   ]);
 
@@ -440,6 +560,8 @@ async function loadImportSnapshot(
     touchpoints,
     templates,
     achievements,
+    leadActions,
+    leadActionLeads,
     listSettings: storedSettings ?? createDefaultListSettings(),
   };
 }
@@ -457,6 +579,8 @@ export async function prepareJobSearchImport(
       db.leadTouchpoints,
       db.templates,
       db.achievements,
+      db.leadActions,
+      db.leadActionLeads,
       db.listSettings,
     ],
     async () =>
@@ -559,6 +683,8 @@ export async function importJobSearchData(
       db.leadTouchpoints,
       db.templates,
       db.achievements,
+      db.leadActions,
+      db.leadActionLeads,
       db.listSettings,
     ],
     async () => {
@@ -761,6 +887,82 @@ export async function importJobSearchData(
         if (item.sourceId !== undefined) {
           touchpointIdByBackupId.set(item.sourceId, id);
         }
+      }
+
+      const actionIdByBackupId = new Map<number, number>();
+      const actionInsertIds = new Map<string, number>();
+      for (const item of plan.actions) {
+        let id = targetId(item, actionInsertIds);
+        const choice = selectedChoice(item, decisions);
+        if (item.classification === "new") {
+          id = await db.leadActions.add(withoutId(item.incoming));
+        } else if (
+          item.classification === "conflict" &&
+          choice === "use-imported"
+        ) {
+          if (id === undefined) throw new InvalidBackupError();
+          const existing = await db.leadActions.get(id);
+          if (!existing) throw new StaleJobSearchImportPlanError();
+          await db.leadActions.put({
+            ...item.incoming,
+            id,
+            createdAt: existing.createdAt,
+            updatedAt: Date.now(),
+          });
+        }
+        if (id === undefined || !item.targetKey) {
+          throw new InvalidBackupError();
+        }
+        actionInsertIds.set(item.targetKey, id);
+        if (item.sourceId !== undefined) {
+          actionIdByBackupId.set(item.sourceId, id);
+        }
+      }
+
+      const actionLinkInsertIds = new Map<string, number>();
+      for (const item of plan.actionLinks) {
+        const actionId = actionIdByBackupId.get(item.incoming.actionId);
+        const leadId = leadIdByBackupId.get(item.incoming.leadId);
+        const sourceTouchpointId =
+          item.incoming.sourceTouchpointId === null
+            ? null
+            : touchpointIdByBackupId.get(item.incoming.sourceTouchpointId);
+        if (
+          actionId === undefined ||
+          leadId === undefined ||
+          (item.incoming.sourceTouchpointId !== null &&
+            sourceTouchpointId === undefined)
+        ) {
+          throw new InvalidBackupError();
+        }
+        const mapped: Omit<LeadActionLead, "id"> = {
+          ...withoutId(item.incoming),
+          actionId,
+          leadId,
+          sourceTouchpointId: sourceTouchpointId ?? null,
+        };
+        let id = targetId(item, actionLinkInsertIds);
+        const choice = selectedChoice(item, decisions);
+        if (item.classification === "new") {
+          id = await db.leadActionLeads.add(mapped);
+        } else if (
+          item.classification === "conflict" &&
+          choice === "use-imported"
+        ) {
+          if (id === undefined) throw new InvalidBackupError();
+          const existing = await db.leadActionLeads.get(id);
+          if (!existing) throw new StaleJobSearchImportPlanError();
+          await db.leadActionLeads.put({
+            ...mapped,
+            id,
+            createdAt: existing.createdAt,
+            updatedAt: Date.now(),
+          });
+        }
+        if (id === undefined || !item.targetKey) {
+          throw new InvalidBackupError();
+        }
+        actionLinkInsertIds.set(item.targetKey, id);
       }
 
       const settings = withResponseStatusDefaults(

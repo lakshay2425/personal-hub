@@ -2,6 +2,7 @@ import { getDB } from "../db";
 import { searchApplications } from "../repositories/applicationsRepository";
 import { searchCompanies } from "../repositories/companiesRepository";
 import { searchLeads } from "../repositories/leadsRepository";
+import { searchLeadActions } from "./leadActionsRepository";
 import type { Company, GlobalSearchResult } from "../types";
 
 function buildCompanyMap(companies: (Company | undefined)[]): Map<number, Company> {
@@ -19,14 +20,16 @@ export async function globalSearch(
 ): Promise<GlobalSearchResult[]> {
   if (!query.trim()) return [];
 
-  const [companies, leads, applications] = await Promise.all([
+  const [companies, leads, applications, actions] = await Promise.all([
     searchCompanies(query),
     searchLeads(query),
     searchApplications(query),
+    searchLeadActions(query),
   ]);
 
   const topLeads = leads.slice(0, 5);
   const topApplications = applications.slice(0, 5);
+  const topActions = actions.slice(0, 5);
   const companyIds = [
     ...new Set([
       ...topLeads.map((lead) => lead.companyId),
@@ -68,6 +71,18 @@ export async function globalSearch(
       title: app.role,
       subtitle: company?.companyName ?? "Application",
       href: "/job-search/applications",
+    });
+  }
+
+  for (const action of topActions) {
+    results.push({
+      type: "action",
+      id: action.id,
+      title: action.action.title,
+      subtitle: `${action.lead.name} · ${action.companyName}${
+        action.action.details ? ` · ${action.action.details}` : ""
+      }`,
+      href: "/job-search/actions",
     });
   }
 
