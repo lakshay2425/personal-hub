@@ -1,0 +1,409 @@
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+import toast from "react-hot-toast";
+
+import { ExportButton } from "@/components/ExportButton";
+import { Modal } from "@/components/ui/Modal";
+import { readJsonFile } from "@/lib/export/readJsonFile";
+import {
+  importJobSearchData,
+  prepareJobSearchImport,
+  StaleJobSearchImportPlanError,
+  validateJobSearchBackup,
+} from "../repositories/importRepository";
+import type {
+  ImportConflictChoice,
+  ImportPreviewItem,
+  JobSearchImportPlan,
+} from "../repositories/importPreview";
+import type {
+  Achievement,
+  Application,
+  Company,
+  Lead,
+  LeadTouchpoint,
+  Template,
+} from "../types";
+
+type PreviewEntry =
+  | ImportPreviewItem<Company>
+  | ImportPreviewItem<Lead>
+  | ImportPreviewItem<Application>
+  | ImportPreviewItem<LeadTouchpoint>
+  | ImportPreviewItem<Template>
+  | ImportPreviewItem<Achievement>;
+
+interface JobSearchDataBackupSectionProps {
+  onExport: () => Promise<unknown>;
+  onImported?: () => void;
+  filenamePrefix: string;
+  description?: string;
+}
+
+const buttonClassName =
+  "w-full rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800";
+
+function getPlanSections(plan: JobSearchImportPlan) {
+  return [
+    ["companies", "Companies", plan.companies],
+    ["leads", "Leads", plan.leads],
+    ["applications", "Applications", plan.applications],
+    ["touchpoints", "Touchpoints", plan.touchpoints],
+    ["templates", "Templates", plan.templates],
+    ["achievements", "Achievements", plan.achievements],
+  ] as const;
+}
+
+function countClassification(
+  items: PreviewEntry[],
+  classification: PreviewEntry["classification"],
+): number {
+  return items.filter((item) => item.classification === classification).length;
+}
+
+export function JobSearchDataBackupSection({
+  onExport,
+  onImported,
+  filenamePrefix,
+  description = "Export or add Job Search data from a backup. Existing records and local settings are preserved.",
+}: JobSearchDataBackupSectionProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [plan, setPlan] = useState<JobSearchImportPlan | null>(null);
+  const [decisions, setDecisions] = useState<
+    Record<string, ImportConflictChoice>
+  >({});
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+
+  const closePreview = useCallback(() => {
+    if (isImporting) return;
+    setPlan(null);
+    setDecisions({});
+    if (inputRef.current) inputRef.current.value = "";
+  }, [isImporting]);
+
+  const analyzePayload = async (data: unknown) => {
+    const validated = validateJobSearchBackup(data);
+    const preview = await prepareJobSearchImport(validated);
+    setPlan(preview);
+    setDecisions({});
+  };
+
+  const handleFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsAnalyzing(true);
+    try {
+      const parsed = await readJsonFile(file);
+      await analyzePayload(parsed);
+    } catch (error) {
+      toast.error(
+        error instanceof Error && error.message !== "Invalid backup file"
+          ? `Could not analyze backup: ${error.message}`
+          : "Invalid backup file",
+      );
+    } finally {
+      setIsAnalyzing(false);
+      event.target.value = "";
+    }
+  };
+
+  const handleImport = async () => {
+    if (!plan) return;
+
+    setIsImporting(true);
+    try {
+      await importJobSearchData(plan, decisions);
+      toast.success("Job Search data imported");
+      setPlan(null);
+      setDecisions({});
+      onImported?.();
+    } catch (error) {
+      if (error instanceof StaleJobSearchImportPlanError) {
+        try {
+          const refreshedPlan = await prepareJobSearchImport(plan.payload);
+          setPlan(refreshedPlan);
+          setDecisions({});
+          toast.error("Data changed. Review the refreshed import preview.");
+        } catch (refreshError) {
+          toast.error(
+            refreshError instanceof Error
+              ? `Could not refresh preview: ${refreshError.message}`
+              : "Could not refresh the import preview",
+          );
+        }
+      } else {
+        toast.error(
+          error instanceof Error
+            ? `Import failed: ${error.message}`
+            : "Import failed",
+        );
+      }
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const conflicts = plan
+    ? getPlanSections(plan).flatMap(([, , items]) =>
+        items.filter((item) => item.classification === "conflict"),
+      )
+    : [];
+  const unresolvedConflictCount = conflicts.filter(
+    (item) => !decisions[item.key],
+  ).length;
+  const newRecordCount = plan
+    ? getPlanSections(plan).reduce(
+        (total, [, , items]) =>
+          total + countClassification(items, "new"),
+        0,
+      )
+    : 0;
+  const totalExistingCount = plan
+    ? getPlanSections(plan).reduce(
+        (total, [, , items]) =>
+          total + countClassification(items, "existing"),
+        0,
+      )
+    : 0;
+  const selectedUpdateCount = conflicts.filter(
+    (item) => decisions[item.key] === "use-imported",
+  ).length;
+  const changesToApply = newRecordCount + selectedUpdateCount;
+  const canImport =
+    plan !== null &&
+    unresolvedConflictCount === 0 &&
+    changesToApply > 0;
+
+  return (
+    <>
+      <div className="mt-6 max-w-xl rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="border-b border-zinc-200 p-4 sm:p-6 dark:border-zinc-800">
+          <h2 className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
+            Job search data
+          </h2>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            {description}
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 p-4 sm:flex-row sm:p-6">
+          <ExportButton
+            onExport={onExport}
+            filenamePrefix={filenamePrefix}
+            className={buttonClassName}
+          />
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={handleFileChange}
+          />
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={isAnalyzing || isImporting}
+            className={buttonClassName}
+          >
+            {isAnalyzing ? "Analyzing backup..." : "Import"}
+          </button>
+        </div>
+      </div>
+
+      <Modal
+        isOpen={plan !== null}
+        onClose={closePreview}
+        title="Review Job Search import"
+        size="lg"
+      >
+        {plan && (
+          <div className="space-y-4">
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Review what will be added and resolve every conflict. Nothing is
+              written until you confirm.
+            </p>
+            <div className="grid grid-cols-3 gap-2 text-center text-xs sm:text-sm">
+              <SummaryCount label="Already exists" count={totalExistingCount} />
+              <SummaryCount label="New" count={newRecordCount} />
+              <SummaryCount label="Conflicts" count={conflicts.length} />
+            </div>
+
+            <div className="max-h-[52dvh] space-y-3 overflow-y-auto pr-1">
+              {getPlanSections(plan).map(([sectionKey, title, items]) => (
+                <section
+                  key={sectionKey}
+                  className="rounded-lg border border-zinc-200 dark:border-zinc-700"
+                >
+                  <h3 className="sticky top-0 rounded-t-lg bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50">
+                    {title}
+                    <span className="ml-2 font-normal text-zinc-500 dark:text-zinc-400">
+                      {countClassification(items, "existing")} existing ·{" "}
+                      {countClassification(items, "new")} new ·{" "}
+                      {countClassification(items, "conflict")} conflicts
+                    </span>
+                  </h3>
+                  {items.length === 0 ? (
+                    <p className="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400">
+                      No records in this section.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                      {items.map((item) => (
+                        <PreviewItem
+                          key={item.key}
+                          item={item}
+                          choice={decisions[item.key]}
+                          onChoice={(choice) =>
+                            setDecisions((current) => ({
+                              ...current,
+                              [item.key]: choice,
+                            }))
+                          }
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ))}
+            </div>
+
+            {conflicts.length > 0 && unresolvedConflictCount > 0 && (
+              <p className="text-sm text-amber-700 dark:text-amber-400">
+                Choose how to handle each conflict to continue.
+              </p>
+            )}
+
+            <div className="flex flex-col-reverse gap-2 border-t border-zinc-200 pt-4 sm:flex-row sm:justify-end dark:border-zinc-700">
+              <button
+                type="button"
+                onClick={closePreview}
+                disabled={isImporting}
+                className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleImport}
+                disabled={!canImport || isImporting}
+                className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+              >
+                {isImporting
+                  ? "Importing..."
+                  : canImport
+                    ? `Apply ${changesToApply} change${changesToApply === 1 ? "" : "s"}`
+                    : unresolvedConflictCount > 0
+                      ? "Resolve conflicts first"
+                      : "No changes to apply"}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+function SummaryCount({ label, count }: { label: string; count: number }) {
+  return (
+    <div className="rounded-lg bg-zinc-100 px-2 py-2 dark:bg-zinc-800">
+      <div className="font-semibold text-zinc-900 dark:text-zinc-50">{count}</div>
+      <div className="text-zinc-500 dark:text-zinc-400">{label}</div>
+    </div>
+  );
+}
+
+function PreviewItem({
+  item,
+  choice,
+  onChoice,
+}: {
+  item: PreviewEntry;
+  choice?: ImportConflictChoice;
+  onChoice: (choice: ImportConflictChoice) => void;
+}) {
+  const isDuplicateInFile =
+    item.classification === "existing" && item.existingId === undefined;
+  const classificationLabel =
+    item.classification === "existing"
+      ? isDuplicateInFile
+        ? "Duplicate in file"
+        : "Already exists"
+      : item.classification === "new"
+        ? "New — will add"
+        : "Conflict";
+  const statusColor =
+    item.classification === "conflict"
+      ? "text-amber-700 dark:text-amber-400"
+      : item.classification === "new"
+        ? "text-emerald-700 dark:text-emerald-400"
+        : "text-zinc-500 dark:text-zinc-400";
+  const isTouchpoint = item.key.startsWith("touchpoints:");
+
+  return (
+    <li className="px-3 py-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="break-words text-sm font-medium text-zinc-900 dark:text-zinc-50">
+            {item.summary}
+          </p>
+          {item.relationship && (
+            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+              {isTouchpoint ? "Lead: " : "Company/type: "}
+              {item.relationship}
+            </p>
+          )}
+        </div>
+        <span className={`shrink-0 text-xs font-medium ${statusColor}`}>
+          {classificationLabel}
+        </span>
+      </div>
+
+      {item.classification === "conflict" && (
+        <div className="mt-2 space-y-2">
+          <ul className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+            {item.differences.map((difference) => (
+              <li key={difference.field} className="break-words">
+                <span className="font-medium">{difference.field}</span>: local “
+                {difference.existing}” → imported “{difference.imported}”
+              </li>
+            ))}
+          </ul>
+          <div className="space-y-1 text-sm">
+            <label className="flex cursor-pointer items-start gap-2">
+              <input
+                type="radio"
+                name={item.key}
+                checked={choice === "keep-local"}
+                onChange={() => onChoice("keep-local")}
+                className="mt-1"
+              />
+              <span>
+                Keep existing
+                {isTouchpoint ? " touchpoint; skip incoming event" : " record"}
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-2">
+              <input
+                type="radio"
+                name={item.key}
+                checked={choice === "use-imported"}
+                onChange={() => onChoice("use-imported")}
+                className="mt-1"
+              />
+              <span>
+                {isTouchpoint
+                  ? "Update existing touchpoint to imported values"
+                  : "Update existing record with imported values"}
+              </span>
+            </label>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}

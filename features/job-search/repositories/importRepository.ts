@@ -6,27 +6,39 @@ import {
   DEFAULT_NEW_LEAD_STATUS,
   DEFAULT_TOUCHPOINT_STATUS,
   isLeadChannel,
-  isProductOutreachChannel,
   LEGACY_LEAD_CHANNEL,
   separateResponseFromStatus,
 } from "../constants";
 import { getDB } from "../db";
+import {
+  getFirstFollowUpDate,
+  isCompletedFollowUpTouchpoint,
+  isInitialSentMessage,
+  isReplied,
+  resolveFollowUpDelayDays,
+} from "../lib/followUpScheduling";
 import { backfillLeadProfileFields } from "../lib/leadProfileUtils";
 import {
   createDefaultListSettings,
   withResponseStatusDefaults,
 } from "./listSettingsRepository";
+import {
+  createJobSearchImportPlan,
+  fingerprintImportSnapshot,
+  getImportPlanItems,
+  type ImportConflictChoice,
+  type ImportPreviewItem,
+  type ImportSnapshot,
+  type JobSearchImportPlan,
+} from "./importPreview";
 import type {
   Achievement,
-  ActivityLog,
   Application,
   Company,
   JobSearchListSettings,
   Lead,
   LeadTouchpoint,
   LegacyColdEmail,
-  ProductOutreachContact,
-  ProductOutreachInteraction,
   Template,
   WeeklyTargetSettings,
 } from "../types";
@@ -36,7 +48,6 @@ const CORE_ARRAYS = [
   "companies",
   "leads",
   "applications",
-  "activityLogs",
 ] as const;
 
 export type JobSearchBackupPayload = {
@@ -47,9 +58,6 @@ export type JobSearchBackupPayload = {
   leadTouchpoints: LeadTouchpoint[];
   templates: Template[];
   achievements: Achievement[];
-  activityLogs: ActivityLog[];
-  productOutreachContacts: ProductOutreachContact[];
-  productOutreachInteractions: ProductOutreachInteraction[];
   listSettings: JobSearchListSettings[];
   weeklyTargetSettings: WeeklyTargetSettings[];
 };
@@ -167,12 +175,44 @@ function assertCoreBackupShape(data: unknown): Record<string, unknown[]> {
   );
 }
 
+function assertUniqueRecordIds(
+  records: Array<{ id?: number }>,
+): Set<number> {
+  const ids = new Set<number>();
+  for (const record of records) {
+    if (!Number.isInteger(record.id) || ids.has(record.id!)) {
+      throw new InvalidBackupError();
+    }
+    ids.add(record.id!);
+  }
+  return ids;
+}
+
+function assertOptionalUniqueRecordIds(records: Array<{ id?: number }>): void {
+  const ids = new Set<number>();
+  for (const record of records) {
+    if (record.id === undefined) continue;
+    if (!Number.isInteger(record.id) || ids.has(record.id)) {
+      throw new InvalidBackupError();
+    }
+    ids.add(record.id);
+  }
+}
+
 export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
   const arrays = assertCoreBackupShape(data);
   const record = data as Record<string, unknown>;
+  const backupVersion = record.version as number;
+  const companies = arrays.companies as Company[];
+  const companyIds = assertUniqueRecordIds(companies);
+  const applications = arrays.applications as Application[];
+  if (applications.some((application) => !companyIds.has(application.companyId))) {
+    throw new InvalidBackupError();
+  }
   const templates = Array.isArray(record.templates)
     ? (record.templates as Template[])
     : [];
+  assertOptionalUniqueRecordIds(templates);
   const achievements = Array.isArray(record.achievements)
     ? (record.achievements as Achievement[]).filter((achievement) =>
         achievement &&
@@ -203,7 +243,12 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
     return backfillLeadProfileFields({
       ...leadWithoutFollowUps,
       channel,
-      status: normalizeLegacyLeadStatus(lead.status ?? DEFAULT_NEW_LEAD_STATUS),
+      status:
+        backupVersion < 7
+          ? normalizeLegacyLeadStatus(lead.status ?? DEFAULT_NEW_LEAD_STATUS)
+          : typeof lead.status === "string" && lead.status.trim()
+            ? lead.status.trim()
+            : DEFAULT_NEW_LEAD_STATUS,
       contactNumber: typeof lead.contactNumber === "string" ? lead.contactNumber : "",
       xProfile: lead.xProfile ?? "",
       isAlumni: lead.isAlumni === true,
@@ -217,6 +262,11 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
         : undefined,
     });
   });
+
+  const leadIdsFromBackup = assertUniqueRecordIds(normalizedLeads);
+  if (normalizedLeads.some((lead) => !companyIds.has(lead.companyId))) {
+    throw new InvalidBackupError();
+  }
 
   const leadIds = new Set(
     normalizedLeads
@@ -253,20 +303,53 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
     importedTouchpoints.length > 0
       ? importedTouchpoints
       : legacyColdEmailsToTouchpoints(legacyColdEmails, leadIds);
-
-  const contactedLeadIds = new Set<number>();
-  for (const touchpoint of migratedTouchpoints) {
-    if (DEFAULT_CONTACTED_TRIGGER_STATUSES.includes(touchpoint.status)) {
-      contactedLeadIds.add(touchpoint.leadId);
-    }
+  assertOptionalUniqueRecordIds(migratedTouchpoints);
+  if (migratedTouchpoints.some((touchpoint) => !leadIdsFromBackup.has(touchpoint.leadId))) {
+    throw new InvalidBackupError();
+  }
+  const templateIds = new Set(
+    templates
+      .map((template) => template.id)
+      .filter((id): id is number => Number.isInteger(id)),
+  );
+  if (
+    migratedTouchpoints.some(
+      (touchpoint) =>
+        touchpoint.templateId !== null &&
+        !templateIds.has(touchpoint.templateId),
+    )
+  ) {
+    throw new InvalidBackupError();
+  }
+  const touchpointIds = new Set(
+    migratedTouchpoints
+      .map((touchpoint) => touchpoint.id)
+      .filter((id): id is number => Number.isInteger(id)),
+  );
+  if (
+    normalizedLeads.some(
+      (lead) =>
+        lead.scheduledFirstFollowUpTouchpointId !== undefined &&
+        !touchpointIds.has(lead.scheduledFirstFollowUpTouchpointId),
+    )
+  ) {
+    throw new InvalidBackupError();
   }
 
-  const leadsWithStatus = normalizedLeads.map((lead) => {
-    if (lead.id !== undefined && contactedLeadIds.has(lead.id)) {
-      return { ...lead, status: DEFAULT_CONTACTED_LEAD_STATUS };
+  let leadsWithStatus = normalizedLeads;
+  if (backupVersion < 7) {
+    const contactedLeadIds = new Set<number>();
+    for (const touchpoint of migratedTouchpoints) {
+      if (DEFAULT_CONTACTED_TRIGGER_STATUSES.includes(touchpoint.status)) {
+        contactedLeadIds.add(touchpoint.leadId);
+      }
     }
-    return lead;
-  });
+    leadsWithStatus = normalizedLeads.map((lead) =>
+      lead.id !== undefined && contactedLeadIds.has(lead.id)
+        ? { ...lead, status: DEFAULT_CONTACTED_LEAD_STATUS }
+        : lead,
+    );
+  }
 
   const listSettings = (
     Array.isArray(record.listSettings) && record.listSettings.length > 0
@@ -281,38 +364,192 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
 
   return {
     version: 8,
-    companies: arrays.companies as Company[],
+    companies,
     leads: leadsWithStatus,
-    applications: arrays.applications as Application[],
+    applications,
     leadTouchpoints: migratedTouchpoints,
     templates,
     achievements,
-    activityLogs: arrays.activityLogs as ActivityLog[],
-    productOutreachContacts: Array.isArray(record.productOutreachContacts)
-      ? (record.productOutreachContacts as ProductOutreachContact[])
-      : [],
-    productOutreachInteractions: Array.isArray(
-      record.productOutreachInteractions,
-    )
-      ? (
-          record.productOutreachInteractions as ProductOutreachInteraction[]
-        ).map((interaction) => ({
-          ...interaction,
-          channel: isProductOutreachChannel(interaction.channel)
-            ? interaction.channel
-            : "Instagram",
-        }))
-      : [],
     listSettings,
     weeklyTargetSettings,
   };
 }
 
-export async function importJobSearchData(
-  payload: JobSearchBackupPayload,
-): Promise<void> {
-  const db = getDB();
+function normalizedText(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+}
 
+async function loadImportSnapshot(
+  payload: JobSearchBackupPayload,
+): Promise<ImportSnapshot> {
+  const db = getDB();
+  const companies = await db.companies.toArray();
+  const importedCompanyNames = new Set(
+    payload.companies.map((company) => normalizedText(company.companyName)),
+  );
+  const relevantCompanyIds = companies
+    .filter((company) => importedCompanyNames.has(normalizedText(company.companyName)))
+    .map((company) => company.id)
+    .filter((id): id is number => id !== undefined);
+
+  const [leads, applications] = relevantCompanyIds.length
+    ? await Promise.all([
+        db.leads.where("companyId").anyOf(relevantCompanyIds).toArray(),
+        db.applications.where("companyId").anyOf(relevantCompanyIds).toArray(),
+      ])
+    : [[], []];
+
+  const importedLeadNamesByCompany = new Map<number, Set<string>>();
+  for (const lead of payload.leads) {
+    const company = payload.companies.find(
+      (candidate) => candidate.id === lead.companyId,
+    );
+    if (!company) continue;
+    const companyName = normalizedText(company.companyName);
+    for (const localCompany of companies) {
+      if (normalizedText(localCompany.companyName) !== companyName || localCompany.id === undefined) {
+        continue;
+      }
+      const names = importedLeadNamesByCompany.get(localCompany.id) ?? new Set<string>();
+      names.add(normalizedText(lead.name));
+      importedLeadNamesByCompany.set(localCompany.id, names);
+    }
+  }
+
+  const matchingLeadIds = leads
+    .filter((lead) =>
+      lead.id !== undefined &&
+      importedLeadNamesByCompany
+        .get(lead.companyId)
+        ?.has(normalizedText(lead.name)),
+    )
+    .map((lead) => lead.id!);
+  const touchpoints = matchingLeadIds.length
+    ? await db.leadTouchpoints.where("leadId").anyOf(matchingLeadIds).toArray()
+    : [];
+  const [templates, achievements, storedSettings] = await Promise.all([
+    db.templates.toArray(),
+    db.achievements.toArray(),
+    db.listSettings.get(1),
+  ]);
+
+  return {
+    companies,
+    leads,
+    applications,
+    touchpoints,
+    templates,
+    achievements,
+    listSettings: storedSettings ?? createDefaultListSettings(),
+  };
+}
+
+export async function prepareJobSearchImport(
+  payload: JobSearchBackupPayload,
+): Promise<JobSearchImportPlan> {
+  const db = getDB();
+  return db.transaction(
+    "r",
+    [
+      db.companies,
+      db.leads,
+      db.applications,
+      db.leadTouchpoints,
+      db.templates,
+      db.achievements,
+      db.listSettings,
+    ],
+    async () =>
+      createJobSearchImportPlan(
+        payload,
+        await loadImportSnapshot(payload),
+      ),
+  );
+}
+
+export class StaleJobSearchImportPlanError extends Error {
+  constructor() {
+    super("Job Search data changed after the import preview was created.");
+    this.name = "StaleJobSearchImportPlanError";
+  }
+}
+
+export class IncompleteJobSearchImportDecisionsError extends Error {
+  constructor() {
+    super("Choose how to resolve every import conflict before continuing.");
+    this.name = "IncompleteJobSearchImportDecisionsError";
+  }
+}
+
+type ImportDecisions = Record<string, ImportConflictChoice>;
+
+function withoutId<T extends { id?: number }>(record: T): Omit<T, "id"> {
+  const copy = { ...record };
+  delete copy.id;
+  return copy;
+}
+
+function targetId<T>(
+  item: ImportPreviewItem<T>,
+  insertedIds: Map<string, number>,
+): number | undefined {
+  return item.existingId ?? (item.targetKey ? insertedIds.get(item.targetKey) : undefined);
+}
+
+function selectedChoice(
+  item: ImportPreviewItem<unknown>,
+  decisions: ImportDecisions,
+): ImportConflictChoice {
+  const choice = decisions[item.key];
+  if (
+    item.classification === "conflict" &&
+    choice !== "keep-local" &&
+    choice !== "use-imported"
+  ) {
+    throw new IncompleteJobSearchImportDecisionsError();
+  }
+  return choice ?? "keep-local";
+}
+
+function recordWithId<T extends { id?: number }>(
+  record: T,
+  id: number,
+  createdAt: number,
+): T {
+  return { ...record, id, createdAt };
+}
+
+function remapTouchpoint(
+  touchpoint: LeadTouchpoint,
+  leadIdByBackupId: Map<number, number>,
+  templateIdByBackupId: Map<number, number>,
+): Omit<LeadTouchpoint, "id"> {
+  const leadId = leadIdByBackupId.get(touchpoint.leadId);
+  if (leadId === undefined) {
+    throw new InvalidBackupError();
+  }
+  const record = withoutId(touchpoint);
+  return {
+    ...record,
+    leadId,
+    templateId:
+      touchpoint.templateId === null
+        ? null
+        : templateIdByBackupId.get(touchpoint.templateId) ?? null,
+  };
+}
+
+export async function importJobSearchData(
+  plan: JobSearchImportPlan,
+  decisions: ImportDecisions,
+): Promise<void> {
+  for (const item of getImportPlanItems(plan)) {
+    if (item.classification === "conflict" && !decisions[item.key]) {
+      throw new IncompleteJobSearchImportDecisionsError();
+    }
+  }
+
+  const db = getDB();
   await db.transaction(
     "rw",
     [
@@ -322,42 +559,266 @@ export async function importJobSearchData(
       db.leadTouchpoints,
       db.templates,
       db.achievements,
-      db.activityLogs,
-      db.productOutreachContacts,
-      db.productOutreachInteractions,
       db.listSettings,
-      db.weeklyTargetSettings,
     ],
     async () => {
-      await Promise.all([
-        db.companies.clear(),
-        db.leads.clear(),
-        db.applications.clear(),
-        db.leadTouchpoints.clear(),
-        db.templates.clear(),
-        db.achievements.clear(),
-        db.activityLogs.clear(),
-        db.productOutreachContacts.clear(),
-        db.productOutreachInteractions.clear(),
-        db.listSettings.clear(),
-        db.weeklyTargetSettings.clear(),
-      ]);
+      const currentSnapshot = await loadImportSnapshot(plan.payload);
+      if (
+        fingerprintImportSnapshot(currentSnapshot) !==
+        plan.snapshotFingerprint
+      ) {
+        throw new StaleJobSearchImportPlanError();
+      }
 
-      await Promise.all([
-        db.companies.bulkPut(payload.companies),
-        db.leads.bulkPut(payload.leads),
-        db.applications.bulkPut(payload.applications),
-        db.leadTouchpoints.bulkPut(payload.leadTouchpoints),
-        db.templates.bulkPut(payload.templates),
-        db.achievements.bulkPut(payload.achievements),
-        db.activityLogs.bulkPut(payload.activityLogs),
-        db.productOutreachContacts.bulkPut(payload.productOutreachContacts),
-        db.productOutreachInteractions.bulkPut(
-          payload.productOutreachInteractions,
-        ),
-        db.listSettings.bulkPut(payload.listSettings),
-        db.weeklyTargetSettings.bulkPut(payload.weeklyTargetSettings),
-      ]);
+      const companyIdByBackupId = new Map<number, number>();
+      const companyInsertIds = new Map<string, number>();
+      for (const item of plan.companies) {
+        let id = targetId(item, companyInsertIds);
+        const choice = selectedChoice(item, decisions);
+        if (item.classification === "new") {
+          id = await db.companies.add(withoutId(item.incoming));
+        } else if (item.classification === "conflict" && choice === "use-imported") {
+          if (id === undefined) throw new InvalidBackupError();
+          const existing = await db.companies.get(id);
+          if (!existing) throw new StaleJobSearchImportPlanError();
+          await db.companies.put(
+            {
+              ...recordWithId(item.incoming, id, existing.createdAt),
+              updatedAt: Date.now(),
+            },
+          );
+        }
+        if (id === undefined || !item.targetKey) throw new InvalidBackupError();
+        companyInsertIds.set(item.targetKey, id);
+        if (item.sourceId !== undefined) companyIdByBackupId.set(item.sourceId, id);
+      }
+
+      const leadIdByBackupId = new Map<number, number>();
+      const leadInsertIds = new Map<string, number>();
+      const importedLeadScheduleRows: Array<{
+        leadId: number;
+        sourceTouchpointId?: number;
+        date: string;
+      }> = [];
+      for (const item of plan.leads) {
+        const companyId = companyIdByBackupId.get(item.incoming.companyId);
+        if (companyId === undefined || !item.targetKey) {
+          throw new InvalidBackupError();
+        }
+        let id = targetId(item, leadInsertIds);
+        const choice = selectedChoice(item, decisions);
+        if (item.classification === "new") {
+          id = await db.leads.add({
+            ...withoutId(item.incoming),
+            companyId,
+            scheduledFirstFollowUpDate: "",
+            scheduledFirstFollowUpTouchpointId: undefined,
+          });
+        } else if (item.classification === "conflict" && choice === "use-imported") {
+          if (id === undefined) throw new InvalidBackupError();
+          const existing = await db.leads.get(id);
+          if (!existing) throw new StaleJobSearchImportPlanError();
+          await db.leads.put({
+            ...item.incoming,
+            id,
+            companyId,
+            createdAt: existing.createdAt,
+            scheduledFirstFollowUpDate: "",
+            scheduledFirstFollowUpTouchpointId: undefined,
+          });
+        }
+        if (id === undefined) throw new InvalidBackupError();
+        leadInsertIds.set(item.targetKey, id);
+        if (item.sourceId !== undefined) {
+          leadIdByBackupId.set(item.sourceId, id);
+        }
+        if (
+          item.classification === "new" ||
+          (item.classification === "conflict" && choice === "use-imported")
+        ) {
+          importedLeadScheduleRows.push({
+            leadId: id,
+            sourceTouchpointId: item.incoming.scheduledFirstFollowUpTouchpointId,
+            date: item.incoming.scheduledFirstFollowUpDate ?? "",
+          });
+        }
+      }
+
+      const applicationInsertIds = new Map<string, number>();
+      for (const item of plan.applications) {
+        const companyId = companyIdByBackupId.get(item.incoming.companyId);
+        if (companyId === undefined || !item.targetKey) {
+          throw new InvalidBackupError();
+        }
+        let id = targetId(item, applicationInsertIds);
+        const choice = selectedChoice(item, decisions);
+        if (item.classification === "new") {
+          id = await db.applications.add({
+            ...withoutId(item.incoming),
+            companyId,
+          });
+        } else if (item.classification === "conflict" && choice === "use-imported") {
+          if (id === undefined) throw new InvalidBackupError();
+          const existing = await db.applications.get(id);
+          if (!existing) throw new StaleJobSearchImportPlanError();
+          await db.applications.put({
+            ...item.incoming,
+            id,
+            companyId,
+            createdAt: existing.createdAt,
+          });
+        }
+        if (id === undefined) throw new InvalidBackupError();
+        applicationInsertIds.set(item.targetKey, id);
+      }
+
+      const templateIdByBackupId = new Map<number, number>();
+      const templateInsertIds = new Map<string, number>();
+      for (const item of plan.templates) {
+        let id = targetId(item, templateInsertIds);
+        const choice = selectedChoice(item, decisions);
+        if (item.classification === "new") {
+          id = await db.templates.add(withoutId(item.incoming));
+        } else if (item.classification === "conflict" && choice === "use-imported") {
+          if (id === undefined) throw new InvalidBackupError();
+          const existing = await db.templates.get(id);
+          if (!existing) throw new StaleJobSearchImportPlanError();
+          await db.templates.put({
+            ...item.incoming,
+            id,
+            createdAt: existing.createdAt,
+            updatedAt: Date.now(),
+          });
+        }
+        if (id === undefined || !item.targetKey) throw new InvalidBackupError();
+        templateInsertIds.set(item.targetKey, id);
+        if (item.sourceId !== undefined) {
+          templateIdByBackupId.set(item.sourceId, id);
+        }
+      }
+
+      const achievementInsertIds = new Map<string, number>();
+      for (const item of plan.achievements) {
+        let id = targetId(item, achievementInsertIds);
+        const choice = selectedChoice(item, decisions);
+        if (item.classification === "new") {
+          id = await db.achievements.add(withoutId(item.incoming));
+        } else if (item.classification === "conflict" && choice === "use-imported") {
+          if (id === undefined) throw new InvalidBackupError();
+          const existing = await db.achievements.get(id);
+          if (!existing) throw new StaleJobSearchImportPlanError();
+          await db.achievements.put({
+            ...item.incoming,
+            id,
+            createdAt: existing.createdAt,
+            updatedAt: Date.now(),
+          });
+        }
+        if (id === undefined || !item.targetKey) throw new InvalidBackupError();
+        achievementInsertIds.set(item.targetKey, id);
+      }
+
+      const touchpointIdByBackupId = new Map<number, number>();
+      const touchpointInsertIds = new Map<string, number>();
+      const changedTouchpoints: Array<{
+        touchpoint: LeadTouchpoint;
+        id: number;
+      }> = [];
+      for (const item of [...plan.touchpoints].sort(
+        (a, b) => a.incoming.occurredAt - b.incoming.occurredAt,
+      )) {
+        const mapped = remapTouchpoint(
+          item.incoming,
+          leadIdByBackupId,
+          templateIdByBackupId,
+        );
+        let id = targetId(item, touchpointInsertIds);
+        const choice = selectedChoice(item, decisions);
+        if (item.classification === "new") {
+          const insertedId = await db.leadTouchpoints.add(mapped);
+          if (typeof insertedId !== "number") throw new InvalidBackupError();
+          id = insertedId;
+          changedTouchpoints.push({
+            touchpoint: { ...mapped, id: insertedId },
+            id: insertedId,
+          });
+        } else if (item.classification === "conflict" && choice === "use-imported") {
+          if (id === undefined) throw new InvalidBackupError();
+          const existing = await db.leadTouchpoints.get(id);
+          if (!existing) throw new StaleJobSearchImportPlanError();
+          await db.leadTouchpoints.put({
+            ...mapped,
+            id,
+            createdAt: existing.createdAt,
+          });
+          changedTouchpoints.push({
+            touchpoint: { ...mapped, id, createdAt: existing.createdAt },
+            id,
+          });
+        }
+        if (id === undefined || !item.targetKey) throw new InvalidBackupError();
+        touchpointInsertIds.set(item.targetKey, id);
+        if (item.sourceId !== undefined) {
+          touchpointIdByBackupId.set(item.sourceId, id);
+        }
+      }
+
+      const settings = withResponseStatusDefaults(
+        (await db.listSettings.get(1)) ?? createDefaultListSettings(),
+      );
+      const affectedLeadIds = new Set<number>();
+      for (const { touchpoint, id } of changedTouchpoints) {
+        affectedLeadIds.add(touchpoint.leadId);
+        const lead = await db.leads.get(touchpoint.leadId);
+        if (!lead) throw new InvalidBackupError();
+        if (isInitialSentMessage(touchpoint) && !isReplied(touchpoint)) {
+          const delay = resolveFollowUpDelayDays(
+            lead,
+            settings.followUpDelayDays,
+          );
+          await db.leads.update(touchpoint.leadId, {
+            nextFollowUpDate: "",
+            scheduledFirstFollowUpDate: getFirstFollowUpDate(
+              touchpoint.occurredAt,
+              delay,
+            ),
+            scheduledFirstFollowUpTouchpointId: id,
+          });
+        } else if (isCompletedFollowUpTouchpoint(touchpoint)) {
+          await db.leads.update(touchpoint.leadId, {
+            scheduledFirstFollowUpDate: "",
+            scheduledFirstFollowUpTouchpointId: undefined,
+          });
+        }
+      }
+
+      for (const schedule of importedLeadScheduleRows) {
+        if (schedule.sourceTouchpointId === undefined) continue;
+        const mappedTouchpointId = touchpointIdByBackupId.get(
+          schedule.sourceTouchpointId,
+        );
+        if (mappedTouchpointId !== undefined) {
+          await db.leads.update(schedule.leadId, {
+            scheduledFirstFollowUpDate: schedule.date,
+            scheduledFirstFollowUpTouchpointId: mappedTouchpointId,
+          });
+        }
+      }
+
+      for (const leadId of affectedLeadIds) {
+        const touchpoints = await db.leadTouchpoints
+          .where("leadId")
+          .equals(leadId)
+          .toArray();
+        const hasContactedTrigger = touchpoints.some((touchpoint) =>
+          settings.contactedTriggerStatuses.includes(touchpoint.status),
+        );
+        await db.leads.update(leadId, {
+          status: hasContactedTrigger
+            ? settings.contactedLeadStatus
+            : settings.newLeadStatus,
+        });
+      }
     },
   );
 }

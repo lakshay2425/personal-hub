@@ -66,6 +66,18 @@ function lead(
   };
 }
 
+function company(id: number): Company {
+  return {
+    id,
+    companyName: `Company ${id}`,
+    sector: "",
+    website: "",
+    notes: "",
+    createdAt: 1,
+    updatedAt: 1,
+  };
+}
+
 describe("Job Search profile URL helpers", () => {
   it("normalizes bare profile domains and preserves http(s) URLs", () => {
     assert.equal(normalizeProfileUrl(" linkedin.com/in/a "), "https://linkedin.com/in/a");
@@ -296,7 +308,7 @@ describe("lead snooze helpers", () => {
   it("accepts older backups without snooze fields", () => {
     const backup = validateJobSearchBackup({
       version: 7,
-      companies: [],
+      companies: [company(1)],
       leads: [
         lead(1, 1),
         {
@@ -315,10 +327,48 @@ describe("lead snooze helpers", () => {
     assert.equal(backup.leads[1].snoozeReason, "Waiting for role to open");
   });
 
+  it("preserves custom lead statuses in current backups", () => {
+    const backup = validateJobSearchBackup({
+      version: 8,
+      companies: [company(1)],
+      leads: [{ ...lead(1, 1), status: "Prospect" }],
+      applications: [],
+    });
+
+    assert.equal(backup.leads[0].status, "Prospect");
+  });
+
+  it("rejects leads whose company is missing from the backup", () => {
+    assert.throws(() =>
+      validateJobSearchBackup({
+        version: 8,
+        companies: [],
+        leads: [lead(1, 1)],
+        applications: [],
+      }),
+    );
+  });
+
+  it("ignores legacy Product Outreach and activity-log backup fields", () => {
+    const backup = validateJobSearchBackup({
+      version: 8,
+      companies: [company(1)],
+      leads: [lead(1, 1)],
+      applications: [],
+      activityLogs: [{ id: 1 }],
+      productOutreachContacts: [{ id: 1 }],
+      productOutreachInteractions: [{ id: 1 }],
+    });
+
+    assert.equal("activityLogs" in backup, false);
+    assert.equal("productOutreachContacts" in backup, false);
+    assert.equal("productOutreachInteractions" in backup, false);
+  });
+
   it("imports older leads without outreach schedule fields as unscheduled", () => {
     const backup = validateJobSearchBackup({
       version: 7,
-      companies: [],
+      companies: [company(1)],
       leads: [lead(1, 1)],
       applications: [],
       activityLogs: [],
@@ -333,7 +383,7 @@ describe("lead snooze helpers", () => {
   it("preserves touchpoint purposes and defaults missing purposes during import", () => {
     const backup = validateJobSearchBackup({
       version: 7,
-      companies: [],
+      companies: [company(1)],
       leads: [lead(1, 1)],
       applications: [],
       activityLogs: [],

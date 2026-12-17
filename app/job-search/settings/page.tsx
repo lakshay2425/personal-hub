@@ -8,11 +8,7 @@ import { FollowUpSettingsSection } from "@/features/job-search/components/Follow
 import { JobSearchInstallCard } from "@/features/job-search/components/JobSearchInstallCard";
 import { useJobSearchPreferences } from "@/features/job-search/hooks/useJobSearchPreferences";
 import { exportJobSearchData } from "@/features/job-search/repositories/exportRepository";
-import {
-  importJobSearchData,
-  validateJobSearchBackup,
-} from "@/features/job-search/repositories/importRepository";
-import { DataBackupSection } from "@/features/settings/components/DataBackupSection";
+import { JobSearchDataBackupSection } from "@/features/job-search/components/JobSearchDataBackupSection";
 
 export default function JobSearchSettingsPage() {
   const { showApplications, setShowApplications } = useJobSearchPreferences();
@@ -63,13 +59,10 @@ export default function JobSearchSettingsPage() {
       <WeeklyTargetsSettingsSection />
       <FollowUpSettingsSection />
 
-      <DataBackupSection
-        title="Job search data"
-        description="Export or import companies, leads, touchpoints, applications, templates, and product outreach contacts."
+      <JobSearchDataBackupSection
+        description="Export or add companies, leads, touchpoints, applications, templates, and achievements. Existing records and local settings are preserved."
         filenamePrefix="question-hub-job-search"
         onExport={exportJobSearchData}
-        onValidate={validateJobSearchBackup}
-        onImport={importJobSearchData}
         onImported={() => window.location.reload()}
       />
     </div>

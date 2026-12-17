@@ -524,23 +524,40 @@ Deleting a template does not cascade-delete linked records; orphaned IDs display
 
 ```json
 {
-  "version": 7,
+  "version": 8,
   "exportedAt": "ISO-8601 string",
   "companies": [],
   "leads": [],
   "applications": [],
   "leadTouchpoints": [],
   "templates": [],
-  "activityLogs": [],
-  "productOutreachContacts": [],
-  "productOutreachInteractions": [],
+  "achievements": [],
   "listSettings": [],
   "weeklyTargetSettings": []
 }
 ```
 
-New exports include `isAlumni` on every lead. Import is a full overwrite of all
-current Job Search tables, performed in a Dexie transaction.
+New exports include `isAlumni` on every lead. Activity logs and Product
+Outreach contacts/interactions are excluded from Job Search export/import.
+Settings remain in the export for backup compatibility but are not changed by
+an import.
+
+Import first analyzes the backup and shows companies, leads, applications,
+touchpoints, templates, and achievements as existing, new, or conflicting.
+No database writes occur until the user reviews the preview, resolves every
+conflict, and confirms. New records are added with fresh local IDs and related
+IDs are remapped. Existing records are preserved unless the user explicitly
+chooses to update a conflict. The selected writes run in one Dexie
+transaction; if local data changes after preview, the importer refreshes the
+preview instead of applying stale decisions.
+
+Company and lead names are matched case-insensitively with surrounding and
+repeated whitespace normalized. Leads are scoped to their company. Applications
+use company, role, and job link, falling back to portal and applied date when
+no job link is present. Touchpoints use lead, channel, type, and occurrence
+time as event identity; differing status/response or content is presented as a
+conflict. Local settings are used when recalculating lead status and follow-up
+fields after importing or updating touchpoints.
 
 **Backward compatibility:**
 
@@ -548,7 +565,7 @@ current Job Search tables, performed in a Dexie transaction.
 |------------------|-------|
 | 1–2 | Legacy records are normalized; optional newer arrays/settings receive defaults |
 | 3–6 | Missing newer tables and settings are initialized empty or with defaults; legacy `coldEmails` are migrated to touchpoints when no touchpoints are present |
-| 7 | Current export shape, including touchpoints, product outreach data, list settings, and weekly target settings |
+| 7–8 | Touchpoints, achievements, and settings are accepted; Product Outreach and activity-log fields in older backups are ignored |
 
 Across versions, missing `isAlumni` imports as `false`; old X-channel leads
 with their profile URL only in `linkedin` are backfilled to `xProfile`.
