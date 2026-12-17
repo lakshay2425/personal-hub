@@ -5,6 +5,7 @@ import type {
   LeadAction,
   LeadActionLead,
   Lead,
+  LeadTalkingPoint,
   LeadTouchpoint,
   Template,
 } from "../types";
@@ -18,7 +19,8 @@ export type ImportSection =
   | "templates"
   | "achievements"
   | "actions"
-  | "actionLinks";
+  | "actionLinks"
+  | "talkingPoints";
 
 export type ImportClassification = "existing" | "new" | "conflict";
 export type ImportConflictChoice = "keep-local" | "use-imported";
@@ -51,6 +53,7 @@ export interface ImportSnapshot {
   achievements: Achievement[];
   leadActions: LeadAction[];
   leadActionLeads: LeadActionLead[];
+  talkingPoints: LeadTalkingPoint[];
   listSettings: unknown;
 }
 
@@ -65,6 +68,7 @@ export interface JobSearchImportPlan {
   achievements: ImportPreviewItem<Achievement>[];
   actions: ImportPreviewItem<LeadAction>[];
   actionLinks: ImportPreviewItem<LeadActionLead>[];
+  talkingPoints: ImportPreviewItem<LeadTalkingPoint>[];
 }
 
 type EntityTarget = { key: string; localId?: number };
@@ -240,6 +244,12 @@ function actionFields(action: LeadAction): Record<string, unknown> {
   };
 }
 
+function talkingPointFields(
+  talkingPoint: LeadTalkingPoint,
+): Record<string, unknown> {
+  return { text: talkingPoint.text };
+}
+
 function actionLeadFields(
   actionLead: LeadActionLead,
   sourceTouchpointTargetKey: string,
@@ -361,6 +371,77 @@ export function createJobSearchImportPlan(
           ? { key: `lead:${existingId}`, localId: existingId }
           : { key: targetKey },
       );
+    }
+  });
+
+  const talkingPointItems: ImportPreviewItem<LeadTalkingPoint>[] = [];
+  const talkingPointsByIdentity = new Map<
+    string,
+    ImportPreviewItem<LeadTalkingPoint>
+  >();
+  payload.leadTalkingPoints.forEach((incoming, index) => {
+    const leadTarget = leadTargets.get(incoming.leadId);
+    const leadId = leadTarget?.localId;
+    const importedLead = payload.leads.find(
+      (candidate) => candidate.id === incoming.leadId,
+    );
+    const leadName =
+      importedLead?.name ??
+      snapshot.leads.find((candidate) => candidate.id === leadId)?.name ??
+      "Unknown lead";
+    const companyName =
+      (importedLead &&
+        payload.companies.find(
+          (candidate) => candidate.id === importedLead.companyId,
+        )?.companyName) ??
+      snapshot.companies.find(
+        (candidate) =>
+          candidate.id ===
+          snapshot.leads.find((lead) => lead.id === leadId)?.companyId,
+      )?.companyName ??
+      "Unknown company";
+    const identity = `${leadTarget?.key ?? `missing-lead:${incoming.leadId}`}:${incoming.createdAt}`;
+    const localMatches =
+      leadId === undefined
+        ? []
+        : snapshot.talkingPoints.filter(
+            (point) =>
+              point.leadId === leadId &&
+              point.createdAt === incoming.createdAt,
+          );
+    const localMatch = uniqueLocalMatch(
+      localMatches,
+      "talking point",
+      `${leadName}: ${incoming.text}`,
+    );
+    const priorImport = talkingPointsByIdentity.get(identity);
+    const existing = localMatch ?? priorImport?.incoming;
+    const existingId = localMatch?.id;
+    const targetKey =
+      existingId !== undefined
+        ? `talking-point:${existingId}`
+        : priorImport?.targetKey ?? `talking-point:new:${index}`;
+    const item = makeItem(
+      "talkingPoints",
+      index,
+      incoming,
+      incoming.id,
+      incoming.text,
+      existing,
+      existingId,
+      existing
+        ? differences(
+            talkingPointFields(existing),
+            talkingPointFields(incoming),
+            ["text"],
+          )
+        : [],
+      `${leadName} · ${companyName}`,
+      targetKey,
+    );
+    talkingPointItems.push(item);
+    if (!talkingPointsByIdentity.has(identity)) {
+      talkingPointsByIdentity.set(identity, item);
     }
   });
 
@@ -744,6 +825,7 @@ export function createJobSearchImportPlan(
     achievements: achievementItems,
     actions: actionItems,
     actionLinks: actionLinkItems,
+    talkingPoints: talkingPointItems,
   };
 }
 
@@ -757,5 +839,6 @@ export function getImportPlanItems(plan: JobSearchImportPlan) {
     ...plan.achievements,
     ...plan.actions,
     ...plan.actionLinks,
+    ...plan.talkingPoints,
   ];
 }

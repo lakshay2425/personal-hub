@@ -107,6 +107,14 @@ export interface LeadTouchpoint {
   createdAt: number;
 }
 
+export interface LeadTalkingPoint {
+  id?: number;
+  leadId: number;
+  text: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface LeadAction {
   id?: number;
   title: string;

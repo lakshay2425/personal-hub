@@ -60,7 +60,7 @@ export default function JobSearchSettingsPage() {
       <FollowUpSettingsSection />
 
       <JobSearchDataBackupSection
-        description="Export or add companies, leads, touchpoints, applications, templates, and achievements. Existing records and local settings are preserved."
+        description="Export or add companies, leads, talking points, touchpoints, actions, applications, templates, and achievements. Existing records and local settings are preserved."
         filenamePrefix="question-hub-job-search"
         onExport={exportJobSearchData}
         onImported={() => window.location.reload()}

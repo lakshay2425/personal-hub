@@ -371,9 +371,35 @@ describe("lead snooze helpers", () => {
       ],
     });
 
-    assert.equal(backup.version, 9);
+    assert.equal(backup.version, 10);
     assert.equal(backup.leadActions[0].title, "Write the blog");
     assert.equal(backup.leadActionLeads[0].status, "inProgress");
+  });
+
+  it("validates talking points in version 10 backups and normalizes their text", () => {
+    const backup = validateJobSearchBackup({
+      version: 10,
+      companies: [company(1)],
+      leads: [lead(1, 1)],
+      applications: [],
+      leadActions: [],
+      leadActionLeads: [],
+      leadTalkingPoints: [
+        {
+          id: 12,
+          leadId: 1,
+          text: "  Discuss the Vaultex architecture  ",
+          createdAt: 100,
+          updatedAt: 100,
+        },
+      ],
+    });
+
+    assert.equal(backup.version, 10);
+    assert.equal(
+      backup.leadTalkingPoints[0].text,
+      "Discuss the Vaultex architecture",
+    );
   });
 
   it("rejects a task lead link to a touchpoint belonging to another lead", () => {

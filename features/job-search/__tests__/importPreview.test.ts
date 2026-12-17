@@ -7,6 +7,7 @@ import {
   type ImportSnapshot,
 } from "../repositories/importPreview";
 import type { JobSearchBackupPayload } from "../repositories/importRepository";
+import type { LeadTalkingPoint } from "../types";
 
 const company = {
   id: 1,
@@ -40,7 +41,7 @@ function payload(
   overrides: Partial<JobSearchBackupPayload> = {},
 ): JobSearchBackupPayload {
   return {
-    version: 9,
+    version: 10,
     companies: [company],
     leads: [lead],
     applications: [],
@@ -49,6 +50,7 @@ function payload(
     achievements: [],
     leadActions: [],
     leadActionLeads: [],
+    leadTalkingPoints: [],
     listSettings: [],
     weeklyTargetSettings: [],
     ...overrides,
@@ -67,6 +69,7 @@ function snapshot(
     achievements: [],
     leadActions: [],
     leadActionLeads: [],
+    talkingPoints: [],
     listSettings: {},
     ...overrides,
   };
@@ -88,6 +91,38 @@ test("classifies matching companies and leads by normalized name and company", (
   assert.equal(plan.companies[0].existingId, 30);
   assert.equal(plan.leads[0].classification, "existing");
   assert.equal(plan.leads[0].existingId, 40);
+});
+
+test("matches talking points by lead and creation time, and previews edits as conflicts", () => {
+  const point: LeadTalkingPoint = {
+    id: 20,
+    leadId: 10,
+    text: "Discuss the Vaultex architecture blog",
+    createdAt: 50,
+    updatedAt: 50,
+  };
+  const plan = createJobSearchImportPlan(
+    payload({
+      leadTalkingPoints: [
+        { ...point, text: "Discuss the updated Vaultex architecture blog" },
+        { ...point, id: 21, createdAt: 60, updatedAt: 60 },
+      ],
+    }),
+    snapshot({
+      companies: [{ ...company, id: 30 }],
+      leads: [{ ...lead, id: 40, companyId: 30 }],
+      talkingPoints: [{ ...point, leadId: 40 }],
+    }),
+  );
+
+  assert.equal(plan.talkingPoints[0].classification, "conflict");
+  assert.equal(plan.talkingPoints[0].existingId, 20);
+  assert.deepEqual(
+    plan.talkingPoints[0].differences.map((difference) => difference.field),
+    ["text"],
+  );
+  assert.equal(plan.talkingPoints[1].classification, "new");
+  assert.equal(plan.talkingPoints[1].relationship, "Alex Doe · Acme");
 });
 
 test("keeps same-named leads at different companies distinct", () => {

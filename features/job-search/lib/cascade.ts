@@ -18,6 +18,7 @@ export async function deleteCompanyCascade(companyId: number): Promise<void> {
       database.leadTouchpoints,
       database.leadActions,
       database.leadActionLeads,
+      database.leadTalkingPoints,
       database.activityLogs,
     ],
     async () => {
@@ -42,6 +43,10 @@ export async function deleteCompanyCascade(companyId: number): Promise<void> {
           .toArray();
         const actionIds = [...new Set(actionLinks.map((link) => link.actionId))];
         await database.leadTouchpoints
+          .where("leadId")
+          .anyOf(leadIds)
+          .delete();
+        await database.leadTalkingPoints
           .where("leadId")
           .anyOf(leadIds)
           .delete();
@@ -83,6 +88,7 @@ export async function deleteLeadWithLogs(leadId: number): Promise<void> {
       database.leadTouchpoints,
       database.leadActions,
       database.leadActionLeads,
+      database.leadTalkingPoints,
       database.activityLogs,
     ],
     async () => {
@@ -92,6 +98,7 @@ export async function deleteLeadWithLogs(leadId: number): Promise<void> {
         .toArray();
       const actionIds = [...new Set(links.map((link) => link.actionId))];
       await database.leadTouchpoints.where("leadId").equals(leadId).delete();
+      await database.leadTalkingPoints.where("leadId").equals(leadId).delete();
       await database.leadActionLeads.where("leadId").equals(leadId).delete();
       for (const actionId of actionIds) {
         const remaining = await database.leadActionLeads
@@ -119,6 +126,7 @@ export async function deleteLeadsWithLogs(leadIds: number[]): Promise<void> {
       database.leadTouchpoints,
       database.leadActions,
       database.leadActionLeads,
+      database.leadTalkingPoints,
       database.activityLogs,
     ],
     async () => {
@@ -128,6 +136,10 @@ export async function deleteLeadsWithLogs(leadIds: number[]): Promise<void> {
         .toArray();
       const actionIds = [...new Set(links.map((link) => link.actionId))];
       await database.leadTouchpoints
+        .where("leadId")
+        .anyOf(uniqueLeadIds)
+        .delete();
+      await database.leadTalkingPoints
         .where("leadId")
         .anyOf(uniqueLeadIds)
         .delete();

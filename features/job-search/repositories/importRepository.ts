@@ -39,6 +39,7 @@ import type {
   LeadAction,
   LeadActionLead,
   Lead,
+  LeadTalkingPoint,
   LeadTouchpoint,
   LegacyColdEmail,
   Template,
@@ -53,7 +54,7 @@ const CORE_ARRAYS = [
 ] as const;
 
 export type JobSearchBackupPayload = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   companies: Company[];
   leads: Lead[];
   applications: Application[];
@@ -62,6 +63,7 @@ export type JobSearchBackupPayload = {
   achievements: Achievement[];
   leadActions: LeadAction[];
   leadActionLeads: LeadActionLead[];
+  leadTalkingPoints: LeadTalkingPoint[];
   listSettings: JobSearchListSettings[];
   weeklyTargetSettings: WeeklyTargetSettings[];
 };
@@ -164,7 +166,8 @@ function assertCoreBackupShape(data: unknown): Record<string, unknown[]> {
     version !== 6 &&
     version !== 7 &&
     version !== 8 &&
-    version !== 9
+    version !== 9 &&
+    version !== 10
   ) {
     throw new InvalidBackupError();
   }
@@ -310,6 +313,41 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
       .map((lead) => lead.id)
       .filter((id): id is number => id !== undefined),
   );
+  if (
+    backupVersion >= 10 &&
+    !Array.isArray(record.leadTalkingPoints)
+  ) {
+    throw new InvalidBackupError();
+  }
+  const rawTalkingPoints =
+    backupVersion >= 10
+      ? (record.leadTalkingPoints as LeadTalkingPoint[])
+      : [];
+  if (
+    rawTalkingPoints.some(
+      (point) => !point || typeof point !== "object" || Array.isArray(point),
+    )
+  ) {
+    throw new InvalidBackupError();
+  }
+  assertOptionalUniqueRecordIds(rawTalkingPoints);
+  const leadTalkingPoints = rawTalkingPoints.map((point) => {
+    if (
+      !Number.isInteger(point.leadId) ||
+      !leadIdsFromBackup.has(point.leadId) ||
+      typeof point.text !== "string" ||
+      !point.text.trim() ||
+      !Number.isFinite(point.createdAt) ||
+      !Number.isFinite(point.updatedAt)
+    ) {
+      throw new InvalidBackupError();
+    }
+
+    return {
+      ...point,
+      text: point.text.trim(),
+    };
+  });
 
   const legacyColdEmails = Array.isArray(record.coldEmails)
     ? (record.coldEmails as LegacyColdEmail[])
@@ -473,7 +511,7 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
       : [createDefaultWeeklyTargetSettings()];
 
   return {
-    version: 9,
+    version: 10,
     companies,
     leads: leadsWithStatus,
     applications,
@@ -482,6 +520,7 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
     achievements,
     leadActions,
     leadActionLeads,
+    leadTalkingPoints,
     listSettings,
     weeklyTargetSettings,
   };
@@ -536,9 +575,12 @@ async function loadImportSnapshot(
         ?.has(normalizedText(lead.name)),
     )
     .map((lead) => lead.id!);
-  const touchpoints = matchingLeadIds.length
-    ? await db.leadTouchpoints.where("leadId").anyOf(matchingLeadIds).toArray()
-    : [];
+  const [touchpoints, talkingPoints] = matchingLeadIds.length
+    ? await Promise.all([
+        db.leadTouchpoints.where("leadId").anyOf(matchingLeadIds).toArray(),
+        db.leadTalkingPoints.where("leadId").anyOf(matchingLeadIds).toArray(),
+      ])
+    : [[], []];
   const [
     templates,
     achievements,
@@ -562,6 +604,7 @@ async function loadImportSnapshot(
     achievements,
     leadActions,
     leadActionLeads,
+    talkingPoints,
     listSettings: storedSettings ?? createDefaultListSettings(),
   };
 }
@@ -581,6 +624,7 @@ export async function prepareJobSearchImport(
       db.achievements,
       db.leadActions,
       db.leadActionLeads,
+      db.leadTalkingPoints,
       db.listSettings,
     ],
     async () =>
@@ -685,6 +729,7 @@ export async function importJobSearchData(
       db.achievements,
       db.leadActions,
       db.leadActionLeads,
+      db.leadTalkingPoints,
       db.listSettings,
     ],
     async () => {
@@ -887,6 +932,39 @@ export async function importJobSearchData(
         if (item.sourceId !== undefined) {
           touchpointIdByBackupId.set(item.sourceId, id);
         }
+      }
+
+      const talkingPointInsertIds = new Map<string, number>();
+      for (const item of plan.talkingPoints) {
+        const leadId = leadIdByBackupId.get(item.incoming.leadId);
+        if (leadId === undefined || !item.targetKey) {
+          throw new InvalidBackupError();
+        }
+
+        let id = targetId(item, talkingPointInsertIds);
+        const choice = selectedChoice(item, decisions);
+        if (item.classification === "new") {
+          id = await db.leadTalkingPoints.add({
+            ...withoutId(item.incoming),
+            leadId,
+          });
+        } else if (
+          item.classification === "conflict" &&
+          choice === "use-imported"
+        ) {
+          if (id === undefined) throw new InvalidBackupError();
+          const existing = await db.leadTalkingPoints.get(id);
+          if (!existing) throw new StaleJobSearchImportPlanError();
+          await db.leadTalkingPoints.put({
+            ...item.incoming,
+            id,
+            leadId,
+            createdAt: existing.createdAt,
+            updatedAt: Date.now(),
+          });
+        }
+        if (id === undefined) throw new InvalidBackupError();
+        talkingPointInsertIds.set(item.targetKey, id);
       }
 
       const actionIdByBackupId = new Map<number, number>();

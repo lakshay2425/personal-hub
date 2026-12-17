@@ -27,15 +27,16 @@ explicit user decision before they can change local data.
 ## Current implementation
 
 Job Search data is stored locally in IndexedDB through Dexie. The database is
-`job-search-tracker-db`; its current schema version is 15. The JSON backup
-format exported by the application is version 8.
+`job-search-tracker-db`; its current schema version is 17. The JSON backup
+format exported by the application is version 10.
 
 The Job Search importer in
 [`features/job-search/repositories/importRepository.ts`](../features/job-search/repositories/importRepository.ts)
 analyzes the backup and local IndexedDB records without writing, then presents
 the user with a sectioned review. After conflict choices and confirmation, it
 applies the selected changes transactionally. New exports include companies,
-leads, applications, touchpoints, templates, achievements, and settings.
+leads, applications, touchpoints, templates, achievements, shared actions and
+their lead links, talking points, and settings.
 Activity logs and Product Outreach contacts/interactions are excluded from new
 Job Search exports and imports. Older backups containing either field remain
 accepted; those fields are ignored and local data is left unchanged.
@@ -242,6 +243,8 @@ are present in an older Job Search backup.
 | Touchpoints | Preview existing events, new events, and state conflicts; user chooses how to resolve conflicts |
 | Templates | Preview existing, new, and conflicting records using confirmed content fields; map IDs for touchpoint references |
 | Achievements | Preview existing, new, and conflicting records using confirmed content fields |
+| Shared actions and lead links | Preview tasks and each per-lead status link; remap task, lead, and optional source-touchpoint IDs |
+| Talking points | Preview per-lead topics; remap lead IDs and require an explicit choice for changed text |
 | Job Search list settings | Leave local settings unchanged |
 | Weekly target settings | Leave local settings unchanged |
 | Activity logs | Excluded from Job Search export/import; leave existing logs unchanged |
@@ -275,6 +278,12 @@ invalid backup when validation succeeded but a database write failed.
   separate copies of the same event. A status difference is therefore shown as
   a conflict (for example, LinkedIn connection response `Not accepted` locally
   versus `Accepted` in the backup).
+- Shared actions use normalized title and creation time as identity. Their
+  per-lead links are matched by the mapped action and lead IDs; status, due
+  date, and optional source touchpoint are compared as link-specific values.
+- Talking points use the mapped lead and original creation timestamp as
+  identity. Changed text is a conflict; distinct points created at different
+  times remain separate entries.
 - Templates use type and normalized title as identity. Achievements use
   normalized title. Other meaningful fields are shown when they differ.
 - For any conflict, the user must choose either **Keep existing** or **Update
@@ -311,7 +320,8 @@ Implementation tests should cover:
 - A genuinely new fifth touchpoint is shown as New and is appended when the
   lead already has four touchpoints.
 - Reimporting the same backup adds no duplicate companies, leads,
-  applications, templates, achievements, or touchpoints.
+  applications, templates, achievements, touchpoints, actions, or talking
+  points.
 - New touchpoints for an existing lead are added once and update status and
   follow-up fields using local settings.
 - Local settings remain unchanged.
