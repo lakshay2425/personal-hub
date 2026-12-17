@@ -18,7 +18,7 @@ import { mobileActionClass } from "./MobileListCard";
 import type { TouchpointQuickUpdate } from "../lib/touchpointInlineActions";
 
 const LEAD_DETAIL_TABS = [
-  { id: "information", label: "Information" },
+  { id: "about", label: "About" },
   { id: "touchpoints", label: "Touchpoints" },
   { id: "talking-points", label: "Talking points" },
   { id: "actions", label: "Actions" },
@@ -69,17 +69,17 @@ export function LeadDetailModal({
   const [tabSelection, setTabSelection] = useState<{
     leadId: number | null;
     tab: LeadDetailTab;
-  }>({ leadId: null, tab: "information" });
+  }>({ leadId: null, tab: "about" });
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const activeTab =
     lead && tabSelection.leadId === lead.id
       ? tabSelection.tab
-      : "information";
+      : "About";
   const selectTab = (tab: LeadDetailTab) => {
     setTabSelection({ leadId: lead?.id ?? null, tab });
   };
   const handleClose = useCallback(() => {
-    setTabSelection({ leadId: lead?.id ?? null, tab: "information" });
+    setTabSelection({ leadId: lead?.id ?? null, tab: "about" });
     onClose();
   }, [lead?.id, onClose]);
 
@@ -149,7 +149,7 @@ export function LeadDetailModal({
           tabIndex={0}
           className="min-h-48 outline-none"
         >
-          {activeTab === "information" ? (
+          {activeTab === "About" ? (
             <div className="space-y-5">
               <div>
                 {lead.isAlumni === true ? (
