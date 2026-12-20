@@ -3,8 +3,8 @@
 import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
-import { ExportButton } from "@/components/ExportButton";
 import { Modal } from "@/components/ui/Modal";
+import { buildExportFilename, downloadJson } from "@/lib/export/downloadJson";
 import { readJsonFile } from "@/lib/export/readJsonFile";
 import {
   importJobSearchData,
@@ -28,6 +28,10 @@ import type {
   LeadTouchpoint,
   Template,
 } from "../types";
+import {
+  JOB_SEARCH_EXPORT_SECTIONS,
+  type JobSearchExportSection,
+} from "../repositories/exportRepository";
 
 type PreviewEntry =
   | ImportPreviewItem<Company>
@@ -41,7 +45,7 @@ type PreviewEntry =
   | ImportPreviewItem<LeadTalkingPoint>;
 
 interface JobSearchDataBackupSectionProps {
-  onExport: () => Promise<unknown>;
+  onExport: (selectedSections: readonly JobSearchExportSection[]) => Promise<unknown>;
   onImported?: () => void;
   filenamePrefix: string;
   description?: string;
@@ -84,6 +88,26 @@ export function JobSearchDataBackupSection({
   >({});
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
+  const [selectedExportSections, setSelectedExportSections] = useState<
+    JobSearchExportSection[]
+  >([...JOB_SEARCH_EXPORT_SECTIONS.map(({ key }) => key)]);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExport = async () => {
+    if (selectedExportSections.length === 0) return;
+    setIsExporting(true);
+    try {
+      const data = await onExport(selectedExportSections);
+      downloadJson(data, buildExportFilename(filenamePrefix));
+      setIsExportOpen(false);
+      toast.success("Selected data exported");
+    } catch {
+      toast.error("Failed to export data");
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const closePreview = useCallback(() => {
     if (isImporting) return;
@@ -200,11 +224,13 @@ export function JobSearchDataBackupSection({
           </p>
         </div>
         <div className="flex flex-col gap-2 p-4 sm:flex-row sm:p-6">
-          <ExportButton
-            onExport={onExport}
-            filenamePrefix={filenamePrefix}
+          <button
+            type="button"
+            onClick={() => setIsExportOpen(true)}
             className={buttonClassName}
-          />
+          >
+            Export
+          </button>
           <input
             ref={inputRef}
             type="file"
@@ -222,6 +248,81 @@ export function JobSearchDataBackupSection({
           </button>
         </div>
       </div>
+
+      <Modal
+        isOpen={isExportOpen}
+        onClose={() => !isExporting && setIsExportOpen(false)}
+        title="Choose data to export"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Select the Job Search data to include in the JSON file.
+            </p>
+            <button
+              type="button"
+              className="shrink-0 text-sm font-medium text-zinc-700 underline dark:text-zinc-300"
+              onClick={() =>
+                setSelectedExportSections((current) =>
+                  current.length === JOB_SEARCH_EXPORT_SECTIONS.length
+                    ? []
+                    : JOB_SEARCH_EXPORT_SECTIONS.map(({ key }) => key),
+                )
+              }
+            >
+              {selectedExportSections.length === JOB_SEARCH_EXPORT_SECTIONS.length
+                ? "Clear all"
+                : "Select all"}
+            </button>
+          </div>
+          <div className="grid gap-1 sm:grid-cols-2">
+            {JOB_SEARCH_EXPORT_SECTIONS.map(({ key, label }) => (
+              <label
+                key={key}
+                className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedExportSections.includes(key)}
+                  onChange={(event) =>
+                    setSelectedExportSections((current) =>
+                      event.target.checked
+                        ? [...current, key]
+                        : current.filter((section) => section !== key),
+                    )
+                  }
+                  className="h-4 w-4 rounded border-zinc-300 accent-zinc-900 dark:border-zinc-600"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          {selectedExportSections.length === 0 && (
+            <p className="text-sm text-amber-700 dark:text-amber-400">
+              Select at least one data group to export.
+            </p>
+          )}
+          <div className="flex justify-end gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-700">
+            <button
+              type="button"
+              onClick={() => setIsExportOpen(false)}
+              disabled={isExporting}
+              className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={selectedExportSections.length === 0 || isExporting}
+              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            >
+              {isExporting ? "Exporting…" : "Export selected"}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         isOpen={plan !== null}
