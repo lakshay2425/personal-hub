@@ -29,7 +29,9 @@ import type {
   Template,
 } from "../types";
 import {
+  JOB_SEARCH_LEAD_EXPORT_FIELDS,
   JOB_SEARCH_EXPORT_SECTIONS,
+  type JobSearchLeadExportField,
   type JobSearchExportSection,
 } from "../repositories/exportRepository";
 
@@ -45,7 +47,10 @@ type PreviewEntry =
   | ImportPreviewItem<LeadTalkingPoint>;
 
 interface JobSearchDataBackupSectionProps {
-  onExport: (selectedSections: readonly JobSearchExportSection[]) => Promise<unknown>;
+  onExport: (
+    selectedSections: readonly JobSearchExportSection[],
+    selectedLeadFields: readonly JobSearchLeadExportField[],
+  ) => Promise<unknown>;
   onImported?: () => void;
   filenamePrefix: string;
   description?: string;
@@ -92,13 +97,16 @@ export function JobSearchDataBackupSection({
   const [selectedExportSections, setSelectedExportSections] = useState<
     JobSearchExportSection[]
   >([...JOB_SEARCH_EXPORT_SECTIONS.map(({ key }) => key)]);
+  const [selectedLeadFields, setSelectedLeadFields] = useState<
+    JobSearchLeadExportField[]
+  >([...JOB_SEARCH_LEAD_EXPORT_FIELDS.map(({ key }) => key)]);
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExport = async () => {
     if (selectedExportSections.length === 0) return;
     setIsExporting(true);
     try {
-      const data = await onExport(selectedExportSections);
+      const data = await onExport(selectedExportSections, selectedLeadFields);
       downloadJson(data, buildExportFilename(filenamePrefix));
       setIsExportOpen(false);
       toast.success("Selected data exported");
@@ -298,6 +306,58 @@ export function JobSearchDataBackupSection({
               </label>
             ))}
           </div>
+          {selectedExportSections.includes("leads") && (
+            <section className="space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-700">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+                    Lead fields
+                  </h3>
+                  <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    Lead names and associated company names are included to
+                    keep records linkable on import.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="shrink-0 text-sm font-medium text-zinc-700 underline dark:text-zinc-300"
+                  onClick={() =>
+                    setSelectedLeadFields((current) =>
+                      current.length === JOB_SEARCH_LEAD_EXPORT_FIELDS.length
+                        ? []
+                        : JOB_SEARCH_LEAD_EXPORT_FIELDS.map(({ key }) => key),
+                    )
+                  }
+                >
+                  {selectedLeadFields.length === JOB_SEARCH_LEAD_EXPORT_FIELDS.length
+                    ? "Clear fields"
+                    : "Select all fields"}
+                </button>
+              </div>
+              <div className="grid max-h-52 gap-1 overflow-y-auto sm:grid-cols-2">
+                {JOB_SEARCH_LEAD_EXPORT_FIELDS.map(({ key, label }) => (
+                  <label
+                    key={key}
+                    className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedLeadFields.includes(key)}
+                      onChange={(event) =>
+                        setSelectedLeadFields((current) =>
+                          event.target.checked
+                            ? [...current, key]
+                            : current.filter((field) => field !== key),
+                        )
+                      }
+                      className="h-4 w-4 rounded border-zinc-300 accent-zinc-900 dark:border-zinc-600"
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </section>
+          )}
           {selectedExportSections.length === 0 && (
             <p className="text-sm text-amber-700 dark:text-amber-400">
               Select at least one data group to export.
