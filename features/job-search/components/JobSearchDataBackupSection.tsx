@@ -46,6 +46,8 @@ type PreviewEntry =
   | ImportPreviewItem<LeadActionLead>
   | ImportPreviewItem<LeadTalkingPoint>;
 
+type PreviewFilter = "all" | "existing" | "new" | "conflict";
+
 interface JobSearchDataBackupSectionProps {
   onExport: (
     selectedSections: readonly JobSearchExportSection[],
@@ -91,6 +93,7 @@ export function JobSearchDataBackupSection({
   const [decisions, setDecisions] = useState<
     Record<string, ImportConflictChoice>
   >({});
+  const [previewFilter, setPreviewFilter] = useState<PreviewFilter>("all");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -129,6 +132,10 @@ export function JobSearchDataBackupSection({
     const preview = await prepareJobSearchImport(validated);
     setPlan(preview);
     setDecisions({});
+    const hasConflicts = getPlanSections(preview).some(([, , items]) =>
+      items.some((item) => item.classification === "conflict"),
+    );
+    setPreviewFilter(hasConflicts ? "conflict" : "all");
   };
 
   const handleFileChange = async (
@@ -402,8 +409,39 @@ export function JobSearchDataBackupSection({
               <SummaryCount label="Conflicts" count={conflicts.length} />
             </div>
 
+            <div
+              aria-label="Filter import preview"
+              className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+            >
+              {([
+                ["conflict", "Conflicts", conflicts.length],
+                ["new", "New", newRecordCount],
+                ["existing", "Already exists", totalExistingCount],
+                ["all", "All records", undefined],
+              ] as const).map(([filter, label, count]) => (
+                <button
+                  key={filter}
+                  type="button"
+                  aria-pressed={previewFilter === filter}
+                  onClick={() => setPreviewFilter(filter)}
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                    previewFilter === filter
+                      ? "border-zinc-900 bg-zinc-100 text-zinc-900 dark:border-zinc-100 dark:bg-zinc-800 dark:text-zinc-50"
+                      : "border-zinc-200 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
+                  }`}
+                >
+                  {label}{count === undefined ? "" : ` (${count})`}
+                </button>
+              ))}
+            </div>
+
             <div className="max-h-[52dvh] space-y-3 overflow-y-auto pr-1">
-              {getPlanSections(plan).map(([sectionKey, title, items]) => (
+              {getPlanSections(plan).map(([sectionKey, title, items]) => {
+                const visibleItems = items.filter(
+                  (item) => previewFilter === "all" || item.classification === previewFilter,
+                );
+                if (visibleItems.length === 0) return null;
+                return (
                 <section
                   key={sectionKey}
                   className="rounded-lg border border-zinc-200 dark:border-zinc-700"
@@ -411,18 +449,13 @@ export function JobSearchDataBackupSection({
                   <h3 className="sticky top-0 rounded-t-lg bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50">
                     {title}
                     <span className="ml-2 font-normal text-zinc-500 dark:text-zinc-400">
-                      {countClassification(items, "existing")} existing ·{" "}
-                      {countClassification(items, "new")} new ·{" "}
-                      {countClassification(items, "conflict")} conflicts
+                      {countClassification(visibleItems, "existing")} existing ·{" "}
+                      {countClassification(visibleItems, "new")} new ·{" "}
+                      {countClassification(visibleItems, "conflict")} conflicts
                     </span>
                   </h3>
-                  {items.length === 0 ? (
-                    <p className="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400">
-                      No records in this section.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                      {items.map((item) => (
+                  <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                      {visibleItems.map((item) => (
                         <PreviewItem
                           key={item.key}
                           item={item}
@@ -435,10 +468,15 @@ export function JobSearchDataBackupSection({
                           }
                         />
                       ))}
-                    </ul>
-                  )}
+                  </ul>
                 </section>
-              ))}
+                );
+              })}
+              {previewFilter === "conflict" && conflicts.length === 0 && (
+                <p className="rounded-lg border border-zinc-200 px-3 py-4 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+                  No conflicts to resolve. You can review the new records or apply the import.
+                </p>
+              )}
             </div>
 
             {conflicts.length > 0 && unresolvedConflictCount > 0 && (
