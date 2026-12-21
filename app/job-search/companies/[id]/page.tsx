@@ -141,6 +141,30 @@ export default function CompanyDetailPage() {
                 {company.notes}
               </p>
             )}
+            {company.contextPoints?.length ? (
+              <section className="mt-4 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/70">
+                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+                  Company context
+                </h2>
+                <ul className="mt-2 space-y-3">
+                  {[...company.contextPoints]
+                    .sort((a, b) => b.createdAt - a.createdAt)
+                    .map((point, index) => (
+                      <li key={`${point.createdAt}-${index}`}>
+                        <p className="whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200">
+                          {point.text}
+                        </p>
+                        <time
+                          dateTime={new Date(point.createdAt).toISOString()}
+                          className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400"
+                        >
+                          Added {new Date(point.createdAt).toLocaleDateString()}
+                        </time>
+                      </li>
+                    ))}
+                </ul>
+              </section>
+            ) : null}
           </div>
           <button
             type="button"

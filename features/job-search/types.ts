@@ -44,8 +44,14 @@ export interface Company {
   website: string;
   linkedin: string;
   notes: string;
+  contextPoints?: CompanyContextPoint[];
   createdAt: number;
   updatedAt: number;
+}
+
+export interface CompanyContextPoint {
+  text: string;
+  createdAt: number;
 }
 export type WeeklyTargetCategory =
   | "applications"
