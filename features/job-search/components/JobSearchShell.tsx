@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useSidebar } from "@/components/SidebarContext";
 
 import { GlobalSearch } from "../components/GlobalSearch";
+import { JobSearchOnboarding } from "./JobSearchOnboarding";
 import { JobSearchSubNav } from "../components/JobSearchSubNav";
 
 export function JobSearchShell({ children }: { children: ReactNode }) {
@@ -24,6 +25,7 @@ export function JobSearchShell({ children }: { children: ReactNode }) {
         </div>
         <div className="pb-4">
           <JobSearchSubNav />
+          <div className="mt-2"><JobSearchOnboarding /></div>
         </div>
       </header>
       <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>

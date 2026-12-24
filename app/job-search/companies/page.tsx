@@ -103,7 +103,7 @@ export default function CompaniesPage() {
     <div>
       <PageHeader
         title="Companies"
-        description="Manage companies you're targeting"
+        description="Add companies you want to reach, then organize your leads under each company."
         action={
           <button
             type="button"

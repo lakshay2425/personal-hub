@@ -128,7 +128,7 @@ function ApplicationsPageContent() {
     <div>
       <PageHeader
         title="Applications"
-        description="Track your job applications"
+        description="Track applications and their progress across the companies you are targeting."
         action={
           <button
             type="button"
@@ -193,7 +193,7 @@ function ApplicationsPageContent() {
       {filtered.length === 0 ? (
         <EmptyState
           title="No applications found"
-          description="Track your job applications here."
+          description="Track applications and their progress across the companies you are targeting. here."
           action={
             <button
               type="button"

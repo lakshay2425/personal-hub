@@ -161,7 +161,7 @@ export default function ActionsPage() {
     <div>
       <PageHeader
         title="Actions"
-        description="Create tasks first, then link them to leads in a separate step."
+        description="Track things you promised to do, such as sharing a blog post, and link them to the relevant leads."
       />
 
       <div
