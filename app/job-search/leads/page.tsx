@@ -981,7 +981,7 @@ function LeadsPageContent() {
     <div>
       <PageHeader
         title="Leads"
-        description="Track contacts and outreach touchpoints at target companies"
+        description="Keep contacts at your target companies together and record messages, requests and replies as touchpoints."
         action={
           <div className="flex flex-wrap gap-2">
             <button
