@@ -121,6 +121,21 @@ Current suites: `bulkTouchpoints.test.ts`, `dashboardStats.test.ts`,
 - Imports older backups without queue dates or delay overrides as unscheduled
   leads; malformed date-only fields are cleared.
 
+#### Guided Job Outreach onboarding (browser regression)
+
+- In a fresh browser profile, visit Job Outreach. Confirm the introduction opens
+  on the dashboard. Next visits Companies, Leads, Dashboard, and Actions in
+  that order, with the matching explanation only after its route opens.
+- From the Leads step, use Back to return to Companies; use Next to return to
+  Leads without restarting the tour. The section must not leave Job Outreach.
+- Test at 1280×720, 390×844, and short landscape viewport sizes. Confirm the
+  dialog title, close button, and tour controls stay inside the viewport, with
+  scrolling available if needed. The overlay must cover the viewport rather
+  than only the sticky section header.
+- Finish or Skip, then reload: no automatic tour. Replay introduction from
+  another Job Outreach page: the first step opens on the dashboard. Escape
+  also dismisses the tour. None of these actions should modify outreach data.
+
 #### Manual outreach and dashboard checks
 
 - From a lead's three-dot menu, add it to outreach with the default tomorrow
