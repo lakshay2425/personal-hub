@@ -23,7 +23,12 @@ function parseWebUrl(value: string): URL | null {
     const url = new URL(
       /^[a-z][a-z\d+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`,
     );
-    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+
+    // Shared URLs often include app tracking parameters such as platform and
+    // mobile type. Those do not belong in the saved website or profile URL.
+    url.search = "";
+    return url;
   } catch {
     return null;
   }

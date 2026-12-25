@@ -103,6 +103,7 @@ export async function exportJobSearchData(
         website: "",
         linkedin: "",
         notes: "",
+        contextPoints: [],
         createdAt: company.createdAt,
         updatedAt: company.updatedAt,
       }));

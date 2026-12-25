@@ -128,6 +128,7 @@ function differences(
   fields: string[],
 ): FieldDifference[] {
   return fields.flatMap((field) => {
+    if (!(field in incoming)) return [];
     const existingValue = existing[field];
     const importedValue = incoming[field];
     if (valueForComparison(existingValue) === valueForComparison(importedValue)) {
@@ -185,6 +186,9 @@ function companyFields(company: Company): Record<string, unknown> {
     website: company.website,
     linkedin: company.linkedin,
     notes: company.notes,
+    ...(company.contextPoints === undefined
+      ? {}
+      : { contextPoints: company.contextPoints }),
   };
 }
 
