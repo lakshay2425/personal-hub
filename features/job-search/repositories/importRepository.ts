@@ -35,6 +35,7 @@ import type {
   Achievement,
   Application,
   Company,
+  CompanyContextPoint,
   JobSearchListSettings,
   LeadAction,
   LeadActionLead,
@@ -211,10 +212,35 @@ export function validateJobSearchBackup(data: unknown): JobSearchBackupPayload {
   const arrays = assertCoreBackupShape(data);
   const record = data as Record<string, unknown>;
   const backupVersion = record.version as number;
-  const companies = (arrays.companies as Company[]).map((company) => ({
-    ...company,
-    linkedin: typeof company.linkedin === "string" ? company.linkedin : "",
-  }));
+  const companies = (arrays.companies as Company[]).map((company) => {
+    const contextPoints = company.contextPoints;
+    if (
+      contextPoints !== undefined &&
+      (!Array.isArray(contextPoints) ||
+      contextPoints.some(
+        (point) =>
+          !point ||
+          typeof point !== "object" ||
+          typeof point.text !== "string" ||
+          !point.text.trim() ||
+          !Number.isFinite(point.createdAt),
+      ))
+    ) {
+      throw new InvalidBackupError();
+    }
+    return {
+      ...company,
+      linkedin: typeof company.linkedin === "string" ? company.linkedin : "",
+      ...(contextPoints === undefined
+        ? {}
+        : {
+            contextPoints: contextPoints.map((point: CompanyContextPoint) => ({
+              text: point.text.trim(),
+              createdAt: point.createdAt,
+            })),
+          }),
+    };
+  });
   const companyIds = assertUniqueRecordIds(companies);
   const applications = arrays.applications as Application[];
   if (applications.some((application) => !companyIds.has(application.companyId))) {
@@ -744,7 +770,10 @@ export async function importJobSearchData(
         let id = targetId(item, companyInsertIds);
         const choice = selectedChoice(item, decisions);
         if (item.classification === "new") {
-          id = await db.companies.add(withoutId(item.incoming));
+          id = await db.companies.add({
+            ...withoutId(item.incoming),
+            contextPoints: item.incoming.contextPoints ?? [],
+          });
         } else if (item.classification === "conflict" && choice === "use-imported") {
           if (id === undefined) throw new InvalidBackupError();
           const existing = await db.companies.get(id);
@@ -752,6 +781,8 @@ export async function importJobSearchData(
           await db.companies.put(
             {
               ...recordWithId(item.incoming, id, existing.createdAt),
+              contextPoints:
+                item.incoming.contextPoints ?? existing.contextPoints ?? [],
               updatedAt: Date.now(),
             },
           );

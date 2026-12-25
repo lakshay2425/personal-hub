@@ -1241,6 +1241,10 @@ function LeadsPageContent() {
         touchpointStatusOptions={listSettings.touchpointStatuses}
         responseStatusOptions={listSettings.responseStatuses}
         touchpointTypeOptions={listSettings.touchpointTypes}
+        companyContextPoints={
+          companies.find((company) => company.id === activeLead?.companyId)
+            ?.contextPoints ?? []
+        }
         onSubmit={handleTouchpointSubmit}
         touchpoints={activeLead?.touchpoints ?? []}
         onQuickAction={handleQuickTouchpointAction}

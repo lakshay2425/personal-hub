@@ -49,7 +49,7 @@ export function CompanyInfoModal({
       title={company.companyName}
       size="md"
     >
-      {company.sector.trim() || websiteUrl || linkedinUrl || company.notes.trim() ? (
+      {company.sector.trim() || websiteUrl || linkedinUrl || company.notes.trim() || (company.contextPoints?.length ?? 0) > 0 ? (
         <dl className="space-y-4">
           {company.sector.trim() ? (
             <InfoRow label="Sector" value={company.sector.trim()} />
@@ -91,6 +91,32 @@ export function CompanyInfoModal({
                 <span className="whitespace-pre-wrap">{company.notes}</span>
               }
             />
+          ) : null}
+          {company.contextPoints?.length ? (
+            <div>
+              <dt className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                Company context
+              </dt>
+              <dd>
+                <ul className="mt-2 space-y-3">
+                  {[...company.contextPoints]
+                    .sort((a, b) => b.createdAt - a.createdAt)
+                    .map((point, index) => (
+                      <li key={`${point.createdAt}-${index}`}>
+                        <p className="whitespace-pre-wrap text-sm text-zinc-900 dark:text-zinc-50">
+                          {point.text}
+                        </p>
+                        <time
+                          dateTime={new Date(point.createdAt).toISOString()}
+                          className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400"
+                        >
+                          Added {new Date(point.createdAt).toLocaleDateString()}
+                        </time>
+                      </li>
+                    ))}
+                </ul>
+              </dd>
+            </div>
           ) : null}
         </dl>
       ) : (

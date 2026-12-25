@@ -18,7 +18,7 @@ import {
   QUICK_TOUCHPOINT_ACTIONS,
 } from "../../constants";
 import { getOutreachTemplateTypeForChannel } from "../../lib/templateUtils";
-import type { LeadTouchpoint, Template } from "../../types";
+import type { CompanyContextPoint, LeadTouchpoint, Template } from "../../types";
 import { CreatableSelectInput } from "./CreatableSelectInput";
 import {
   FormActions,
@@ -53,6 +53,7 @@ interface LeadTouchpointFormModalProps {
           responseStatus: string;
         },
   ) => Promise<void>;
+  companyContextPoints?: CompanyContextPoint[];
 }
 
 interface LeadTouchpointFormFieldsProps {
@@ -639,6 +640,7 @@ export function LeadTouchpointFormModal({
   touchpointTypeOptions,
   onSubmit,
   touchpoints,
+  companyContextPoints = [],
   onQuickAction,
 }: LeadTouchpointFormModalProps) {
   const [isCustomizing, setIsCustomizing] = useState(false);
@@ -654,6 +656,28 @@ export function LeadTouchpointFormModal({
       title={mode === "editTouchpoint" ? "Edit Touchpoint" : "Add Touchpoint"}
       size="lg"
     >
+      {companyContextPoints.length > 0 ? (
+        <section className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-900 dark:bg-blue-950/30">
+          <h3 className="text-sm font-semibold text-blue-950 dark:text-blue-100">
+            Company context for this message
+          </h3>
+          <ul className="mt-2 space-y-2">
+            {[...companyContextPoints]
+              .sort((a, b) => b.createdAt - a.createdAt)
+              .map((point, index) => (
+                <li key={`${point.createdAt}-${index}`} className="text-sm text-blue-900 dark:text-blue-100">
+                  <p className="whitespace-pre-wrap">{point.text}</p>
+                  <time
+                    dateTime={new Date(point.createdAt).toISOString()}
+                    className="mt-0.5 block text-xs text-blue-700 dark:text-blue-300"
+                  >
+                    Added {new Date(point.createdAt).toLocaleDateString()}
+                  </time>
+                </li>
+              ))}
+          </ul>
+        </section>
+      ) : null}
       {mode === "addTouchpoint" && !isCustomizing ? (
         <QuickTouchpointActions
           channel={defaultChannel}
