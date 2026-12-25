@@ -123,18 +123,21 @@ Current suites: `bulkTouchpoints.test.ts`, `dashboardStats.test.ts`,
 
 #### Guided Job Outreach onboarding (browser regression)
 
-- In a fresh browser profile, visit Job Outreach. Confirm the introduction opens
-  on the dashboard. Next visits Companies, Leads, Dashboard, and Actions in
-  that order, with the matching explanation only after its route opens.
-- From the Leads step, use Back to return to Companies; use Next to return to
-  Leads without restarting the tour. The section must not leave Job Outreach.
-- Test at 1280×720, 390×844, and short landscape viewport sizes. Confirm the
-  dialog title, close button, and tour controls stay inside the viewport, with
-  scrolling available if needed. The overlay must cover the viewport rather
-  than only the sticky section header.
+- In a fresh browser profile, visit Job Outreach. Confirm the compact inline
+  introduction opens above the dashboard. Next visits Companies, Leads,
+  Dashboard, and Actions in order.
+- From Leads, use Back to return to Companies and Next to return to Leads.
+  Independently visit another Job Outreach page using the navigation while the
+  tour is open; the tour must not force a redirect. Go to the current step's
+  page using its explicit link.
+- At desktop, mobile, and short landscape viewport sizes, verify the panel
+  occupies normal page space (no overlay or scroll lock), wraps responsively,
+  and scrolls away with page content. Open a page's normal controls or forms
+  before dismissing the tour; they must remain usable.
 - Finish or Skip, then reload: no automatic tour. Replay introduction from
-  another Job Outreach page: the first step opens on the dashboard. Escape
-  also dismisses the tour. None of these actions should modify outreach data.
+  another Job Outreach page: the tour returns to the dashboard. Escape
+  dismisses the tour when the focus is inside its panel. A first visit to a
+  deep link must not change the URL until a tour control is used.
 
 #### Manual outreach and dashboard checks
 

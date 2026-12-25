@@ -25,10 +25,12 @@ export function JobSearchShell({ children }: { children: ReactNode }) {
         </div>
         <div className="pb-4">
           <JobSearchSubNav />
-          <div className="mt-2"><JobSearchOnboarding /></div>
         </div>
       </header>
-      <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+      <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <JobSearchOnboarding />
+        {children}
+      </main>
     </div>
   );
 }
